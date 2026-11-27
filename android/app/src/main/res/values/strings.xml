@@ -267,7 +267,12 @@
     <string name="hp_options">Headphone options</string>
     <string name="hp_device">Play the sound on</string>
     <string name="hp_no_devices">No headphones found. Connect them in Bluetooth first.</string>
-    <string name="hp_connect_other">Pair other headphones (Bluetooth)</string>
+    <string name="hp_connect_other">Pair other headphones</string>
+    <string name="pair_choice_title">Whose headphones?</string>
+    <string name="pair_choice_this_phone">🎧  On this phone</string>
+    <string name="pair_choice_this_phone_hint">Connects Bluetooth headphones to this phone.</string>
+    <string name="pair_choice_friend">📱  On a friend\'s phone</string>
+    <string name="pair_choice_friend_hint">Shows a QR code; or they tap their phone to this one (NFC). Their headphones play the sound, in step. No app needed.</string>
     <string name="hp_test">Test sound</string>
     <string name="hp_one_device">Android plays movie sound on one Bluetooth headset at a time. Friends listen with TheatreSync on their own phone.</string>
     <string name="hp_sync">Auto sync</string>
@@ -493,7 +498,7 @@
     <string name="tapin_nothing">Starts when something plays: a movie from this phone, or YouTube on a TV. (Netflix, Prime Video and other apps keep their sound locked to the TV, so no app can share it.)</string>
     <string name="nfc_sent">Sent ✓</string>
     <string name="nfc_sent_hint">The other phone got the link: it opens the listening page (it needs the same Wi-Fi).</string>
-    <string name="nfc_nothing">Nothing to share yet: start a movie or YouTube first.</string>
+    <string name="nfc_nothing">Nothing to share yet. Start a movie from this phone, or YouTube on a TV, and the QR code appears here. (Netflix and Prime Video lock their sound to the TV, so no app can share it.)</string>
     <string name="nfc_or_scan">Or scan this with the other phone\'s camera.</string>
     <string name="play_along_access_label">TheatreSync Play along (follows Netflix / Prime Video on the TV)</string>
     <string name="play_along_title">Play along in your headphones</string>

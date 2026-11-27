@@ -199,6 +199,8 @@ class MainActivity : ComponentActivity() {
     /** "Share by NFC" screen open: this phone answers guest taps with the listening page, and TheatreSync
      *  is the preferred NFC app so Android doesn't ask which app to use. */
     private val nfcSharing = mutableStateOf(false)
+    /** "Pair other headphones" asks: on this phone, or a friend's phone (TapIn)? */
+    private val pairChoice = mutableStateOf(false)
 
     private fun setNfcSharing(on: Boolean, url: String?) {
         nfcSharing.value = on
@@ -295,10 +297,16 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     val listenUrl = ui.joinAddress?.let { "http://$it/listen" }
+                    // TapIn link: the movie playing from this phone, else YouTube on a TV (whoever cast it).
+                    val tapInTv = ui.nowCasting.firstOrNull { it.activity.kind == CastActivity.Kind.YOUTUBE && !it.tvId.startsWith("dial:away:") }?.tvId
+                    val sheetTapIn = listenUrl ?: tapInTv?.let { id -> remember(id) { session.youTubeTapInUrl(id) } }
+                    // "Pair other headphones": this phone's Bluetooth, or a friend's phone by QR / NFC (TapIn).
+                    if (pairChoice.value) PairChoiceDialog(
+                        onThisPhone = { pairChoice.value = false; pickAudioDevice() },
+                        onFriend = { pairChoice.value = false; setNfcSharing(true, sheetTapIn) },
+                        onDismiss = { pairChoice.value = false },
+                    )
                     if (audioSheet.value) {
-                        // TapIn link: the movie playing from this phone, else YouTube on a TV (whoever cast it).
-                        val ytTv = ui.nowCasting.firstOrNull { it.activity.kind == CastActivity.Kind.YOUTUBE && !it.tvId.startsWith("dial:away:") }?.tvId
-                        val sheetTapIn = listenUrl ?: ytTv?.let { id -> remember(id) { session.youTubeTapInUrl(id) } }
                         AudioSheet(
                             ui = ui,
                             outputs = outputs.value,
@@ -309,6 +317,7 @@ class MainActivity : ComponentActivity() {
                             onRoomSpeakers = session::setRoomSpeakers,
                             onSelectOutput = session::setPreferredOutput,
                             onPickDevice = ::pickAudioDevice,
+                            onPairOther = { pairChoice.value = true },
                             onShareNfc = { setNfcSharing(true, sheetTapIn) },
                             onShowQr = { qrDialog.value = true },
                             onGuestSound = session::setGuestSound,
@@ -449,6 +458,7 @@ class MainActivity : ComponentActivity() {
                                     outputs = outputs.value,
                                     onSelectOutput = { id -> session.setPreferredOutput(id) },
                                     onPickDevice = ::pickAudioDevice,
+                                    onPairOther = { pairChoice.value = true },
                                     onResetSync = session::resetHeadphoneSync,
                                     onFx = session::setFx,
                                     onSoundTest = { refreshAudio(); page = Page.HEADPHONES },
@@ -2818,6 +2828,7 @@ internal fun HeadphoneSettingsScreen(
     onSoundTest: () -> Unit,
     onBack: () -> Unit,
     onAutoSwitch: (Boolean) -> Unit = {},
+    onPairOther: () -> Unit = onPickDevice,
 ) = Screen {
     TopBar(stringResource(R.string.hp_settings), onBack)
     // Be upfront: choosing headphones here can't move YouTube's sound off the TV.
@@ -2850,7 +2861,7 @@ internal fun HeadphoneSettingsScreen(
         }
         SwitchRow("⚡", stringResource(R.string.auto_switch), ui.autoSwitch, onAutoSwitch)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GhostButton(stringResource(R.string.hp_connect_other), onPickDevice, Modifier.weight(1f), height = 48.dp)
+            GhostButton(stringResource(R.string.hp_connect_other), onPairOther, Modifier.weight(1f), height = 48.dp)
             GhostButton(stringResource(R.string.hp_test), onSoundTest, Modifier.weight(1f), height = 48.dp)
         }
         Hint(stringResource(R.string.hp_one_device))
@@ -3118,6 +3129,7 @@ internal fun AudioSheet(
     tapInUrl: String? = listenUrl,
     onSelectOutput: (Int?) -> Unit,
     onPickDevice: () -> Unit,
+    onPairOther: () -> Unit = onPickDevice,
     onShareNfc: () -> Unit,
     onShowQr: () -> Unit,
     onGuestSound: (String, Boolean) -> Unit = { _, _ -> },
@@ -3188,7 +3200,7 @@ internal fun AudioSheet(
                     Hint(stringResource(R.string.two_headsets_text))
                 }
             }
-            GhostButton(stringResource(R.string.hp_connect_other), onPickDevice, Modifier.fillMaxWidth(), height = 48.dp)
+            GhostButton(stringResource(R.string.hp_connect_other), onPairOther, Modifier.fillMaxWidth(), height = 48.dp)
 
             // TapIn: its own section. Friends listen on their own phones (QR right here, or NFC), for a movie
             // from this phone and for YouTube on the TV.
@@ -3262,6 +3274,25 @@ private fun CheckRow(checked: Boolean, title: String, subtitle: String?, tag: St
             subtitle?.let { Hint(it) }
         }
     }
+}
+
+/** "Pair other headphones": on this phone (Bluetooth), or on a friend's phone (TapIn: QR or NFC tap). */
+@Composable
+private fun PairChoiceDialog(onThisPhone: () -> Unit, onFriend: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Q.Card,
+        title = { Text(stringResource(R.string.pair_choice_title), color = Q.Text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                GoldButton(stringResource(R.string.pair_choice_this_phone), onThisPhone, Modifier.fillMaxWidth().testTag("pair_this_phone"), height = 56.dp)
+                Hint(stringResource(R.string.pair_choice_this_phone_hint))
+                GoldButton(stringResource(R.string.pair_choice_friend), onFriend, Modifier.fillMaxWidth().testTag("pair_friend"), height = 56.dp)
+                Hint(stringResource(R.string.pair_choice_friend_hint))
+            }
+        },
+        confirmButton = { GhostButton(stringResource(R.string.cancel), onDismiss, height = 48.dp) },
+    )
 }
 
 /** "Share by NFC": the guest holds their phone to this one. TheatreSync answers taps only while this is open. */
