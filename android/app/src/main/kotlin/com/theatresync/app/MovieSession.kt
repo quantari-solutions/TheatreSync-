@@ -141,6 +141,8 @@ class MovieSession(private val app: Application) {
         val youTubeStep: Int? = null,
         val youTubeHeadphonesDriftMs: Long? = null,
         val youTubeHeadphonesProblem: String? = null,
+        /** The video the headphones player follows: kept while it's on, so a status without the video never tears it down. */
+        val youTubeHeadphonesVideo: String? = null,
         /** Is the sound really reaching the headphones? Null when TheatreSync isn't meant to be playing sound. */
         val soundCheck: SoundCheck.Verdict? = null,
         /** Samsung TVs (ids) that answered TheatreSync's remote just now: only these show a remote. */
@@ -1694,7 +1696,11 @@ class MovieSession(private val app: Application) {
 
     fun setRoomSoundToo(on: Boolean) = guard("setRoomSoundToo") { _ui.update { it.copy(roomSoundToo = on) } }
 
-    fun setHeadphonesHere(on: Boolean) = _ui.update { it.copy(headphonesHere = on) }
+    /** Headphones on/off for the movie: takes effect on this tap (not the next sync step). */
+    fun setHeadphonesHere(on: Boolean) {
+        _ui.update { it.copy(headphonesHere = on) }
+        if (server != null) runCatching { step() }.onFailure { CrashReporter.handled(app, "headphones toggle", it as? Exception ?: Exception(it)) }
+    }
 
     private fun setMuteTvUnsafe(on: Boolean) {
         _ui.update { it.copy(muteTv = on) }
@@ -2036,19 +2042,83 @@ class MovieSession(private val app: Application) {
             if (a.currentTimeSec != null && playAnchors[n.tvId]?.activity != a) playAnchors[n.tvId] = YtAnchor(a, now)
             if (a.kind != CastActivity.Kind.YOUTUBE || a.currentTimeSec == null) continue
             if (ytAnchors[n.tvId]?.activity != a) ytAnchors[n.tvId] = YtAnchor(a, now)
+            a.contentId?.let { if (_ui.value.youTubeHeadphonesTv == n.tvId && _ui.value.youTubeHeadphonesVideo != it) _ui.update { u -> u.copy(youTubeHeadphonesVideo = it) } }
         }
-        // YouTube closed on the TV: the headphones player stops too.
-        val on = _ui.value.youTubeHeadphonesTv
-        if (on != null && list.none { it.tvId == on && it.activity.kind == CastActivity.Kind.YOUTUBE }) _ui.update { it.copy(youTubeHeadphonesTv = null) }
+        // YouTube closed on the TV: the headphones player stops too. Only when it has really gone: missing from the
+        // TV's status for 45 s and YouTube itself hasn't reported the video in that time. A single late or partial
+        // status used to switch the headphones off 10–20 s after turning them on (owner, 2026-11-29).
+        val on = _ui.value.youTubeHeadphonesTv ?: run { ytMissingSinceMs = 0L; return }
+        if (list.any { it.tvId == on && it.activity.kind == CastActivity.Kind.YOUTUBE }) { ytMissingSinceMs = 0L; return }
+        if (ytMissingSinceMs == 0L) ytMissingSinceMs = now
+        val heardFromYouTube = loungeAnchors[on]?.let { now - it.atMs < YT_GONE_MS } == true
+        if (now - ytMissingSinceMs > YT_GONE_MS && !heardFromYouTube) { ytMissingSinceMs = 0L; stopHeadphonesWatch(); _ui.update { it.copy(youTubeHeadphonesTv = null, youTubeHeadphonesVideo = null) } }
     }
 
     /** Where the TV's YouTube video is right now (followed on from its last status). */
     fun youTubeTarget(tvId: String): YouTubeHeadphones.Target? {
-        val (a, at) = ytAnchors[tvId] ?: return null
-        val id = a.contentId ?: return null
-        val playing = a.playerState == "PLAYING"
-        val pos = (a.currentTimeSec ?: return null) + if (playing) (SystemClock.elapsedRealtime() - at) / 1000.0 else 0.0
-        return YouTubeHeadphones.Target(id, pos, playing)
+        val now = SystemClock.elapsedRealtime()
+        val fromCast = ytAnchors[tvId]?.let { (a, at) ->
+            val id = a.contentId ?: return@let null
+            val playing = a.playerState == "PLAYING"
+            val pos = (a.currentTimeSec ?: return@let null) + if (playing) (now - at) / 1000.0 else 0.0
+            YouTubeHeadphones.Target(id, pos, playing) to at
+        }
+        // YouTube's own report (asked for while headphones are on): works for any TV, including smart TVs.
+        val fromYouTube = loungeAnchors[tvId]?.let { l -> YouTubeHeadphones.Target(l.videoId, l.posSec + if (l.playing) (now - l.atMs) / 1000.0 else 0.0, l.playing) to l.atMs }
+        return listOfNotNull(fromCast, fromYouTube).maxByOrNull { it.second }?.first
+    }
+
+    // ------------------------------------------------------------- YouTube headphones: where the TV is
+
+    private data class LoungeAnchor(val videoId: String, val posSec: Double, val playing: Boolean, val atMs: Long)
+    private val loungeAnchors = java.util.concurrent.ConcurrentHashMap<String, LoungeAnchor>()
+    @Volatile private var hpWatchTv: String? = null
+    private var ytMissingSinceMs = 0L
+    private val YT_GONE_MS = 45_000L
+
+    /**
+     * While YouTube sound is in the headphones: asks YouTube itself where the TV's video is (its own link to the
+     * TV, separate from the remote's), right away and every 10 s, so the phone player starts at once and never
+     * waits on the TV's Cast status (which some TVs never send, and Chromecasts send late).
+     */
+    private fun startHeadphonesWatch(tvId: String) {
+        if (hpWatchTv == tvId) return
+        hpWatchTv = tvId
+        Thread({
+            var link: Pair<YouTubeLounge, YouTubeLounge.Session>? = null
+            var lastAsk = 0L
+            var video: String? = null
+            while (hpWatchTv == tvId) {
+                try {
+                    val (l, s) = link ?: YouTubeLounge().let { l -> l to l.bind(l.loungeToken(youTubeScreenId(tvId))) }.also { link = it }
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastAsk > 10_000) { lastAsk = now; runCatching { l.command(s, "getNowPlaying") } }
+                    val asked = SystemClock.elapsedRealtime()
+                    val st = com.theatresync.core.LoungeState.parse(l.events(s, 4_000))
+                    video = st?.videoId ?: video
+                    val id = video
+                    val pos = st?.positionSec ?: loungeAnchors[tvId]?.takeIf { it.videoId == id }?.let { a -> a.posSec + if (a.playing) (SystemClock.elapsedRealtime() - a.atMs) / 1000.0 else 0.0 }
+                    if (st != null && id != null && pos != null) {
+                        loungeAnchors[tvId] = LoungeAnchor(id, pos, st.play == com.theatresync.core.LoungeState.Play.PLAYING, SystemClock.elapsedRealtime())
+                        noteHeadphonesVideo(tvId, id)
+                    }
+                    // Never a tight loop: if YouTube answered at once with nothing new, wait a moment.
+                    if (st == null && SystemClock.elapsedRealtime() - asked < 500) Thread.sleep(500)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                } catch (e: Exception) {
+                    link = null; lastAsk = 0L
+                    runCatching { Thread.sleep(2_000) }
+                }
+            }
+        }, "yt-headphones-watch").apply { isDaemon = true }.start()
+    }
+
+    private fun stopHeadphonesWatch() { hpWatchTv = null }
+
+    /** Remembers which video the headphones player follows (from whichever report knows it first). */
+    private fun noteHeadphonesVideo(tvId: String, videoId: String) = main.post {
+        if (_ui.value.youTubeHeadphonesTv == tvId && _ui.value.youTubeHeadphonesVideo != videoId) _ui.update { it.copy(youTubeHeadphonesVideo = videoId) }
     }
 
     // ------------------------------------------------------------- TapIn for YouTube
@@ -2081,8 +2151,10 @@ class MovieSession(private val app: Application) {
     fun setYouTubeHeadphones(tvId: String, on: Boolean) = guard("setYouTubeHeadphones") {
         prefs.edit { putBoolean("ytHeadphones", on) } // remembered for the next YouTube cast
         castMute(tvId, on)
-        if (on) tvWatchers.pollNow(tvId)
-        _ui.update { it.copy(youTubeHeadphonesTv = if (on) tvId else null, youTubeHeadphonesDriftMs = null, youTubeHeadphonesProblem = null) }
+        ytMissingSinceMs = 0L
+        if (on) { startHeadphonesWatch(tvId); if (!isDial(tvId)) tvWatchers.pollNow(tvId) } else stopHeadphonesWatch()
+        val known = if (on) youTubeTarget(tvId)?.videoId ?: rawNowCasting.firstOrNull { it.tvId == tvId }?.activity?.contentId ?: optimistic?.takeIf { it.tvId == tvId }?.activity?.contentId else null
+        _ui.update { it.copy(youTubeHeadphonesTv = if (on) tvId else null, youTubeHeadphonesVideo = known, youTubeHeadphonesDriftMs = null, youTubeHeadphonesProblem = null) }
     }
 
     fun onYouTubeHeadphonesReport(r: YouTubeHeadphones.Report) = guard("ytHeadphonesReport") {

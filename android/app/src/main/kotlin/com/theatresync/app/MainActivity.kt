@@ -390,7 +390,9 @@ class MainActivity : ComponentActivity() {
                     // YouTube sound in the headphones: one phone player for as long as it's on, created here (before
                     // the opening, so the opening never interrupts the sound) and shown wherever it fits below.
                     val ytTv = ui.youTubeHeadphonesTv
-                    val ytVideo = ytTv?.let { id -> ui.nowCasting.firstOrNull { it.tvId == id }?.activity?.contentId }
+                    // The video it follows: kept by the session while headphones are on, so a TV status that leaves the
+                    // video out (or a moment the TV drops off the list) never destroys the player mid-film.
+                    val ytVideo = ytTv?.let { id -> ui.youTubeHeadphonesVideo ?: ui.nowCasting.firstOrNull { it.tvId == id }?.activity?.contentId }
                     val ytWeb = if (ytTv != null && ytVideo != null) {
                         rememberYouTubeHeadphonesWeb(ytTv, ytVideo, { session.youTubeTarget(ytTv) }, session::onYouTubeHeadphonesReport)
                     } else null
