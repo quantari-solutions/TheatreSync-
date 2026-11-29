@@ -10,18 +10,71 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Pre-screening for headphone sound: plays a short beep through the same kind of audio
- * output TheatreSync uses for movie sound (media usage, movie content type, the chosen
- * output if any) and reports which device Android actually routed it to.
+ * Headphone sound check. While something is playing through TheatreSync (a movie from this phone, or YouTube
+ * sound in headphones) it checks that real stream, live: is it making sound right now, and which device is
+ * Android sending it to (owner, 2026-11-29: "a real-time check of the end process"). With nothing playing it
+ * plays a short beep through the same kind of output the movie sound uses (media usage, movie content type,
+ * the chosen output) and reports where Android routed it.
  */
 object SoundTest {
-    data class Result(val deviceName: String?, val deviceType: Int?, val route: String, val error: String? = null) {
+    /** What was checked: the movie's own sound, YouTube's sound, or a test beep (nothing playing). */
+    enum class Source { MOVIE, YOUTUBE, BEEP }
+
+    data class Result(
+        val deviceName: String?,
+        val deviceType: Int?,
+        val route: String,
+        val error: String? = null,
+        val source: Source = Source.BEEP,
+        /** Live checks: was the stream actually making sound? (null for the beep, which always plays) */
+        val soundPlaying: Boolean? = null,
+    ) {
         val isHeadphones: Boolean
             @android.annotation.SuppressLint("InlinedApi") // newer TYPE_* ints simply never match on old phones
             get() = deviceType in setOf(
                 AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
                 AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
             )
+    }
+
+    /**
+     * The live check of what's playing now ([source]): watches TheatreSync's own players for up to 3 s (blocking,
+     * call from a background thread) and reports whether sound is coming out and the device it goes to.
+     */
+    @android.annotation.SuppressLint("InlinedApi")
+    fun live(context: Context, source: Source): Result {
+        val am = context.getSystemService(AudioManager::class.java)
+        val headphoneTypes = setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
+        )
+        var playing = false
+        var device: AudioDeviceInfo? = null
+        val until = System.currentTimeMillis() + 3_000
+        try {
+            while (System.currentTimeMillis() < until) {
+                playing = playing || am.isMusicActive
+                // Where this app's own players are going (Android 13+ says per player).
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    val devices = am.activePlaybackConfigurations.mapNotNull { it.audioDeviceInfo }
+                    device = devices.firstOrNull { it.type in headphoneTypes } ?: devices.firstOrNull() ?: device
+                }
+                if (playing && device != null) break
+                Thread.sleep(250)
+            }
+            // Older Android doesn't say per player: media goes to connected headphones if there are any.
+            if (device == null) device = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in headphoneTypes }
+                ?: am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        } catch (e: Exception) {
+            return Result(null, null, "ERROR", "${e.javaClass.simpleName}: ${e.message}", source, null)
+        }
+        return Result(
+            device?.productName?.toString()?.takeIf { it.isNotBlank() },
+            device?.type,
+            device?.let { AudioOutputs.routeFor(it.type).name } ?: "UNKNOWN",
+            source = source,
+            soundPlaying = playing,
+        )
     }
 
     /** Blocking (about 2 seconds): call from a background thread. */

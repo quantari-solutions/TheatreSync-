@@ -266,6 +266,13 @@ class ScreenshotTest {
             soundTest = SoundTestUi.Done(SoundTest.Result("WH-1000XM4", android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "BLUETOOTH_A2DP")),
         )
     }
+    @Test fun headphones7_liveMovieCheck() = shot {
+        HeadphonesScreen(
+            listOf(DiagnosticsReport.Output("WH-1000XM4", DiagnosticsReport.Kind.BLUETOOTH, 11)),
+            details, namesAllowed = true, onAllow = {}, onOpenBluetooth = {}, onBack = {},
+            soundTest = SoundTestUi.Done(SoundTest.Result("WH-1000XM4", android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "BLUETOOTH_A2DP", source = SoundTest.Source.MOVIE, soundPlaying = true)),
+        )
+    }
     @Test fun headphones6_soundTestWrongDevice() = shot {
         HeadphonesScreen(
             listOf(DiagnosticsReport.Output("WH-1000XM4", DiagnosticsReport.Kind.BLUETOOTH, 11)),

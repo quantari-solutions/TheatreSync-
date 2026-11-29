@@ -911,8 +911,11 @@ class MainActivity : ComponentActivity() {
         if (soundTest.value == SoundTestUi.Playing) return
         soundTest.value = SoundTestUi.Playing
         val preferred = session.ui.value.preferredOutputId
+        // Something playing (a movie from this phone, YouTube sound in headphones): check that real stream, live.
+        // Nothing playing: a short beep through the same kind of output.
+        val live = session.liveSoundSource()
         Thread({
-            val r = SoundTest.run(this, preferred)
+            val r = if (live != null) SoundTest.live(this, live) else SoundTest.run(this, preferred)
             runOnUiThread { soundTest.value = SoundTestUi.Done(r) }
         }, "sound-test").apply { isDaemon = true }.start()
     }
@@ -920,7 +923,7 @@ class MainActivity : ComponentActivity() {
     /** The owner's answer is recorded so a failed test reaches Claude with the routing details. */
     private fun answerSoundTest(heard: Boolean) {
         val r = (soundTest.value as? SoundTestUi.Done)?.result ?: return
-        val summary = "Sound test: heard=$heard, routed to ${r.deviceName ?: "unknown"} (type ${r.deviceType}, ${r.route})" +
+        val summary = "Sound test (${r.source}${r.soundPlaying?.let { ", sound playing=$it" } ?: ""}): heard=$heard, routed to ${r.deviceName ?: "unknown"} (type ${r.deviceType}, ${r.route})" +
             (r.error?.let { ", error $it" } ?: "") + ", outputs: " +
             DiagnosticsReport.friendlyOutputs(this).joinToString { "${it.name}/${it.kind}" }
         session.recordSoundTest(summary)
@@ -2556,7 +2559,16 @@ private fun SoundTestCard(state: SoundTestUi, onRun: () -> Unit, onAnswer: (Bool
             SoundTestUi.Playing -> StatusPill(stringResource(R.string.sound_test_playing), Q.Primary, pulsing = true)
             is SoundTestUi.Done -> {
                 SoundTestRoute(state.result)
-                Text(stringResource(R.string.sound_test_question), style = MaterialTheme.typography.titleMedium, color = Q.Text)
+                Text(
+                    stringResource(
+                        when (state.result.source) {
+                            SoundTest.Source.MOVIE -> R.string.sound_test_question_movie
+                            SoundTest.Source.YOUTUBE -> R.string.sound_test_question_youtube
+                            SoundTest.Source.BEEP -> R.string.sound_test_question
+                        },
+                    ),
+                    style = MaterialTheme.typography.titleMedium, color = Q.Text,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GoldButton(stringResource(R.string.sound_test_yes), { onAnswer(true) }, Modifier.weight(1f).testTag("sound_test_yes"), height = 48.dp)
                     GhostButton(stringResource(R.string.sound_test_no), { onAnswer(false) }, Modifier.weight(1f).testTag("sound_test_no"))
@@ -2580,6 +2592,16 @@ private fun SoundTestCard(state: SoundTestUi, onRun: () -> Unit, onAnswer: (Bool
 @Composable
 private fun SoundTestRoute(r: SoundTest.Result) {
     val where = r.deviceName ?: stringResource(R.string.unknown_device)
+    Hint(
+        stringResource(
+            when (r.source) {
+                SoundTest.Source.MOVIE -> R.string.sound_test_source_movie
+                SoundTest.Source.YOUTUBE -> R.string.sound_test_source_youtube
+                SoundTest.Source.BEEP -> R.string.sound_test_source_beep
+            },
+        ),
+    )
+    if (r.soundPlaying == false) Body(stringResource(R.string.sound_test_silent))
     if (r.error != null) {
         Body(stringResource(R.string.sound_test_error, r.error))
     } else {

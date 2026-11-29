@@ -189,9 +189,9 @@
     <string name="reconnecting">Reconnecting to the TV…</string>
     <string name="reconnecting_hint">Getting the latest from your Chromecast.</string>
     <string name="sound_test_title">Headphone sound test</string>
-    <string name="sound_test_hint">Plays two short beeps the same way TheatreSync plays movie sound, and shows where Android sent them.</string>
+    <string name="sound_test_hint">While a movie or YouTube is playing through TheatreSync, this checks that real sound, live: is it playing, and where does it go. With nothing playing, it plays a short beep the same way.</string>
     <string name="sound_test_run">Test headphone sound</string>
-    <string name="sound_test_playing">Playing… listen in your headphones</string>
+    <string name="sound_test_playing">Checking… listen in your headphones</string>
     <string name="sound_test_went_to">Sound went to</string>
     <string name="sound_test_question">Did you hear the beeps in your headphones?</string>
     <string name="sound_test_yes">Yes</string>
@@ -268,6 +268,12 @@
     <string name="hp_device">Play the sound on</string>
     <string name="hp_no_devices">No headphones found. Connect them in Bluetooth first.</string>
     <string name="hp_connect_other">Pair other headphones</string>
+    <string name="sound_test_question_movie">Do you hear the movie in your headphones?</string>
+    <string name="sound_test_question_youtube">Do you hear the YouTube video in your headphones?</string>
+    <string name="sound_test_source_movie">Checked live: the movie\'s own sound, exactly as it plays now.</string>
+    <string name="sound_test_source_youtube">Checked live: the YouTube video\'s sound, exactly as it plays now.</string>
+    <string name="sound_test_source_beep">Nothing is playing yet, so this played a short beep the same way the movie sound will. Start the movie or YouTube for a live check.</string>
+    <string name="sound_test_silent">No sound is coming from it right now. Is it paused, or is the phone player still loading?</string>
     <string name="sound_ok">✓ Sound is playing in your headphones</string>
     <string name="sound_starting">Starting the sound in your headphones…</string>
     <string name="sound_tv_paused">Paused on the TV: the headphones are quiet too</string>

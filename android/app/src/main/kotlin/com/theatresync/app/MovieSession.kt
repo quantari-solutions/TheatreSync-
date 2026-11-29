@@ -1696,6 +1696,16 @@ class MovieSession(private val app: Application) {
 
     fun setRoomSoundToo(on: Boolean) = guard("setRoomSoundToo") { _ui.update { it.copy(roomSoundToo = on) } }
 
+    /** What's playing through TheatreSync right now that the sound check should listen to (null: nothing). */
+    fun liveSoundSource(): SoundTest.Source? {
+        val ui = _ui.value
+        return when {
+            ui.youTubeHeadphonesTv != null -> SoundTest.Source.YOUTUBE
+            server != null && ui.headphonesHere && ui.phase == Phase.PLAYING -> SoundTest.Source.MOVIE
+            else -> null
+        }
+    }
+
     /** Headphones on/off for the movie: takes effect on this tap (not the next sync step). */
     fun setHeadphonesHere(on: Boolean) {
         _ui.update { it.copy(headphonesHere = on) }
