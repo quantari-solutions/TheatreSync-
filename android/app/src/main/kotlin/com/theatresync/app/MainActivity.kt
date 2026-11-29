@@ -318,6 +318,7 @@ class MainActivity : ComponentActivity() {
                             onSelectOutput = session::setPreferredOutput,
                             onPickDevice = ::pickAudioDevice,
                             onPairOther = { pairChoice.value = true },
+                            onSoundFix = ::fixSound,
                             onShareNfc = { setNfcSharing(true, sheetTapIn) },
                             onShowQr = { qrDialog.value = true },
                             onGuestSound = session::setGuestSound,
@@ -629,6 +630,8 @@ class MainActivity : ComponentActivity() {
                                         ytHeadphonesOn = ui.youTubeHeadphonesTv == c.tvId,
                                         ytHeadphonesDriftMs = ui.youTubeHeadphonesDriftMs,
                                         ytHeadphonesProblem = ui.youTubeHeadphonesProblem,
+                                        soundCheck = ui.soundCheck,
+                                        onSoundFix = ::fixSound,
                                         onYtHeadphones = { on -> session.setYouTubeHeadphones(c.tvId, on) },
                                         // On this page the headphones player sits inside its card (not floating over the page).
                                         ytPlayer = if (ytWeb != null && ytVideo != null && ytTv == c.tvId) { { YouTubeHeadphonesView(ytWeb, ytVideo, compact = true) } } else null,
@@ -698,6 +701,7 @@ class MainActivity : ComponentActivity() {
                                     onAudio = { refreshAudio(); audioSheet.value = true },
                                     onRemote = { page = Page.REMOTE },
                                     onShareNfc = { ui.joinAddress?.let { setNfcSharing(true, "http://$it/listen") } },
+                                    onSoundFix = ::fixSound,
                                 )
                             }
                         }
@@ -758,6 +762,19 @@ class MainActivity : ComponentActivity() {
      * headphones and connects them with one tap. Apps can't connect Bluetooth audio
      * devices themselves. Falls back to Bluetooth settings on phones without it.
      */
+    /** The one-tap fix offered by the sound check. */
+    private fun fixSound(v: SoundCheck.Verdict) {
+        when (v) {
+            SoundCheck.Verdict.NO_HEADPHONES, SoundCheck.Verdict.WRONG_OUTPUT -> pickAudioDevice()
+            SoundCheck.Verdict.VOLUME_ZERO -> runCatching {
+                val am = getSystemService(android.media.AudioManager::class.java)
+                val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (max * 0.4).toInt().coerceAtLeast(1), android.media.AudioManager.FLAG_SHOW_UI)
+            }
+            else -> session.restartHeadphoneSound()
+        }
+    }
+
     private fun pickAudioDevice() {
         val shown = runCatching {
             androidx.mediarouter.app.SystemOutputSwitcherDialogController.showDialog(this)
@@ -1708,6 +1725,7 @@ internal fun PlayingScreen(
     onSubtitlesOn: (Boolean) -> Unit = {},
     onResync: () -> Unit = {},
     onShareNfc: () -> Unit = {},
+    onSoundFix: (SoundCheck.Verdict) -> Unit = {},
 ) = Screen {
     TopBar(stringResource(R.string.movie_player), onBack) { PlayerActions(onAudio, onRemote, onPip) }
     Eyebrow(
@@ -1725,6 +1743,7 @@ internal fun PlayingScreen(
     )
     GradientText(ui.movieTitle ?: "", MaterialTheme.typography.headlineMedium)
     Message(ui.message, onDismiss)
+    SoundCheckBanner(ui.soundCheck, onSoundFix)
 
     QCard(highlighted = ui.phase == Phase.PLAYING) {
         SeekBar(ui.positionMs, ui.durationMs, onSeekTo, Modifier.testTag("movie_seek"))
@@ -1941,6 +1960,8 @@ internal fun NowCastingScreen(
     ytHeadphonesOn: Boolean = false,
     ytHeadphonesDriftMs: Long? = null,
     ytHeadphonesProblem: String? = null,
+    soundCheck: SoundCheck.Verdict? = null,
+    onSoundFix: (SoundCheck.Verdict) -> Unit = {},
     onYtHeadphones: (Boolean) -> Unit = {},
     /** The YouTube headphones player, shown inside its card while sound in headphones is on. */
     ytPlayer: (@Composable () -> Unit)? = null,
@@ -1992,6 +2013,7 @@ internal fun NowCastingScreen(
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Q.Primary),
             )
         }
+        if (ytHeadphonesOn) SoundCheckBanner(soundCheck, onSoundFix)
         if (ytHeadphonesOn) {
             // The TV's sound, going to your headphones.
             Spacer(Modifier.height(10.dp))
@@ -3130,6 +3152,7 @@ internal fun AudioSheet(
     onSelectOutput: (Int?) -> Unit,
     onPickDevice: () -> Unit,
     onPairOther: () -> Unit = onPickDevice,
+    onSoundFix: (SoundCheck.Verdict) -> Unit = {},
     onShareNfc: () -> Unit,
     onShowQr: () -> Unit,
     onGuestSound: (String, Boolean) -> Unit = { _, _ -> },
@@ -3167,6 +3190,7 @@ internal fun AudioSheet(
                 tag = "check_room", onChange = onRoomSpeakers,
             )
 
+            SoundCheckBanner(ui.soundCheck, onSoundFix)
             // Headphones and the phone speaker. Android plays on one Bluetooth headset at a time.
             val active = outputs.firstOrNull { o -> o.id == ui.preferredOutputId } ?: outputs.firstOrNull { it.kind != DiagnosticsReport.Kind.SPEAKER } ?: outputs.firstOrNull()
             val names = (outputs.map { it.name } + connectedHeadsets).distinct()
@@ -3273,6 +3297,36 @@ private fun CheckRow(checked: Boolean, title: String, subtitle: String?, tag: St
             Text(title, color = Q.Text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             subtitle?.let { Hint(it) }
         }
+    }
+}
+
+/**
+ * What's happening with the headphone sound right now (see [SoundCheck]): a short status, and when something is
+ * wrong, what and a one-tap fix. Nothing when TheatreSync isn't meant to be playing sound.
+ */
+@Composable
+internal fun SoundCheckBanner(v: SoundCheck.Verdict?, onFix: (SoundCheck.Verdict) -> Unit) {
+    v ?: return
+    if (!SoundCheck.isProblem(v)) {
+        val (text, color) = when (v) {
+            SoundCheck.Verdict.OK -> stringResource(R.string.sound_ok) to Q.Success
+            SoundCheck.Verdict.TV_PAUSED -> stringResource(R.string.sound_tv_paused) to Q.TextMuted
+            else -> stringResource(R.string.sound_starting) to Q.Primary
+        }
+        StatusPill(text, color, pulsing = v == SoundCheck.Verdict.STARTING)
+        return
+    }
+    val (title, body, fix) = when (v) {
+        SoundCheck.Verdict.NO_HEADPHONES -> Triple(R.string.sound_no_hp_title, R.string.sound_no_hp_text, R.string.sound_fix_connect)
+        SoundCheck.Verdict.VOLUME_ZERO -> Triple(R.string.sound_volume_title, R.string.sound_volume_text, R.string.sound_fix_volume)
+        SoundCheck.Verdict.WRONG_OUTPUT -> Triple(R.string.sound_wrong_title, R.string.sound_wrong_text, R.string.sound_fix_connect)
+        SoundCheck.Verdict.PLAYER_REFUSED -> Triple(R.string.sound_refused_title, R.string.yt_headphones_problem, null)
+        else -> Triple(R.string.sound_silent_title, R.string.sound_silent_text, R.string.sound_fix_restart)
+    }
+    QCard(Modifier.testTag("sound_check"), highlighted = true) {
+        Text("⚠  " + stringResource(title), style = MaterialTheme.typography.titleMedium, color = Q.Primary)
+        Hint(stringResource(body))
+        if (fix != null) GoldButton(stringResource(fix), { onFix(v) }, Modifier.fillMaxWidth(), height = 48.dp)
     }
 }
 

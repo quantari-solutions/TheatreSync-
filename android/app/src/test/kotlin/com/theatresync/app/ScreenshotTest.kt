@@ -281,6 +281,15 @@ class ScreenshotTest {
     @Test fun github3_connected() = shot { ConnectGitHubScreen(true, true, null, GitHubState.DONE, {}, {}, {}, {}, lastUpload = "Uploaded #21 · 18 Nov 2026, 22:14") }
     @Test fun github4_setup() = shot { ConnectGitHubScreen(false, false, null, GitHubState.IDLE, {}, {}, {}, {}) }
     @Test fun crashTimeline() = shot { CrashReportsScreen(listOf(handled.copy(reference = "#3"), crash), autoReports = true, onSendGitHub = {}, onShare = {}, onBack = {}) }
+    @Test fun soundCheck() = shot {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            SoundCheckBanner(SoundCheck.Verdict.OK) {}
+            SoundCheckBanner(SoundCheck.Verdict.STARTING) {}
+            SoundCheckBanner(SoundCheck.Verdict.SILENT) {}
+            SoundCheckBanner(SoundCheck.Verdict.VOLUME_ZERO) {}
+            SoundCheckBanner(SoundCheck.Verdict.NO_HEADPHONES) {}
+        }
+    }
     @Test fun crashTimelineEmpty() = shot { CrashReportsScreen(emptyList(), {}, {}, {}) }
 }
 

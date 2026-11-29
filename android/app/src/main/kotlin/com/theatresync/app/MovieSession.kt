@@ -141,6 +141,8 @@ class MovieSession(private val app: Application) {
         val youTubeStep: Int? = null,
         val youTubeHeadphonesDriftMs: Long? = null,
         val youTubeHeadphonesProblem: String? = null,
+        /** Is the sound really reaching the headphones? Null when TheatreSync isn't meant to be playing sound. */
+        val soundCheck: SoundCheck.Verdict? = null,
         /** Experimental: "Share audio" page (several headphones) shown in the menu. */
         val multiAudio: Boolean = false,
         /** YouTube: what's coming up on each TV (tvId → videos). */
@@ -286,6 +288,8 @@ class MovieSession(private val app: Application) {
         samsungFinder.start()
         main.removeCallbacks(dialRepeat)
         main.postDelayed(dialRepeat, 60_000)
+        main.removeCallbacks(soundCheckTick)
+        main.postDelayed(soundCheckTick, 2_000)
         // Back in the app: ask every TV for its status now (the card appears with no wait).
         tvWatchers.pollAll()
         scanDial()
@@ -306,27 +310,73 @@ class MovieSession(private val app: Application) {
         SamsungTvFinder(app) { d -> samsungAnnounced += d.name; main.post { addSmartTv(d) } }
     }
     /** While the app is open: look for smart TVs again every minute. */
+    /** Every 2 s: is the sound really playing, and in the headphones? (see [SoundCheck]) */
+    private val soundCheckTick = object : Runnable {
+        override fun run() { guard("sound check") { runSoundCheck() }; main.postDelayed(this, 2_000) }
+    }
+    private var soundSinceMs = 0L
+
+    private fun runSoundCheck() {
+        val ui = _ui.value
+        val ytTv = ui.youTubeHeadphonesTv
+        val movie = server != null && ui.headphonesHere && ui.phase in setOf(Phase.PLAYING, Phase.PAUSED)
+        if (ytTv == null && !movie) { soundSinceMs = 0L; if (ui.soundCheck != null) _ui.update { it.copy(soundCheck = null) }; return }
+        val tvPlaying = if (ytTv != null) youTubeTarget(ytTv)?.playing == true else ui.phase == Phase.PLAYING
+        val now = SystemClock.elapsedRealtime()
+        if (!tvPlaying) soundSinceMs = 0L else if (soundSinceMs == 0L) soundSinceMs = now
+        val am = app.getSystemService(AudioManager::class.java) ?: return
+        val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val isHeadphones = { type: Int ->
+            type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || AudioOutputs.routeFor(type) == com.theatresync.core.OutputRoute.BLUETOOTH_LE_AUDIO ||
+                AudioOutputs.routeFor(type) == com.theatresync.core.OutputRoute.WIRED
+        }
+        // Where this app's own sound is going (Android 13+ says, per player); unknown on older phones.
+        val toHeadphones: Boolean? = if (Build.VERSION.SDK_INT >= 33) runCatching {
+            am.activePlaybackConfigurations.mapNotNull { it.audioDeviceInfo }.takeIf { it.isNotEmpty() }?.any { isHeadphones(it.type) }
+        }.getOrNull() else null
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val verdict = SoundCheck.verdict(
+            SoundCheck.Inputs(
+                tvPlaying = tvPlaying,
+                soundPlaying = am.isMusicActive,
+                headphonesConnected = outputs.any { isHeadphones(it.type) },
+                toHeadphones = toHeadphones,
+                volumePercent = am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max,
+                playerRefused = ytTv != null && ui.youTubeHeadphonesProblem != null,
+                playingForMs = if (soundSinceMs == 0L) 0L else now - soundSinceMs,
+            ),
+        )
+        if (verdict != ui.soundCheck) _ui.update { it.copy(soundCheck = verdict) }
+    }
+
     private val dialRepeat = object : Runnable {
         override fun run() { guard("dial repeat") { lastDialScanMs = 0L; scanDial() }; main.postDelayed(this, 60_000) }
     }
 
     private fun addSmartTv(d: Dial.Device) {
-        // The same TV found two ways (DIAL search and Samsung announcement): keep one.
-        if (dialTvs.values.any { it.appsUrl == d.appsUrl && "dial:${it.id}" != "dial:${d.id}" }) {
-            dialTvs.entries.firstOrNull { it.value.appsUrl == d.appsUrl }?.let { dialSeen[it.key] = SystemClock.elapsedRealtime() }
-            return
+        // The same TV found several ways (DIAL search, Samsung announcement, address scan, typed address): keep one,
+        // matched by its address, not the exact link (owner, 2026-11-29: "I've got 2 of them on the app now").
+        // Keep the entry with the TV's real name rather than "Samsung TV (192.168.…)".
+        val host = hostOf(d)
+        dialTvs.entries.firstOrNull { hostOf(it.value) == host && it.key != "dial:${d.id}" }?.let { (key, old) ->
+            dialSeen[key] = SystemClock.elapsedRealtime()
+            if (!isPlaceholderName(old.name) || isPlaceholderName(d.name)) return
+            dialTvs.remove(key); dialSeen.remove(key)
         }
         dialTvs["dial:${d.id}"] = d
         dialSeen["dial:${d.id}"] = SystemClock.elapsedRealtime()
         publishTvs()
     }
+    private fun hostOf(d: Dial.Device) = d.appsUrl.substringAfter("//").substringBefore('/').substringBefore(':')
+    private fun isPlaceholderName(name: String) = name.startsWith("Samsung TV (")
     @Volatile private var dialScanning = false
     private var lastDialScanMs = 0L
 
     private fun publishTvs() {
         val castNames = castTvs.map { it.name.lowercase() }.toSet()
-        val smart = dialTvs.map { (id, d) -> Tv(id, d.name.removePrefix("[TV] ").trim(), youTubeOnly = true, samsung = d.manufacturer?.contains("Samsung", true) == true) }
-            .filter { it.name.lowercase() !in castNames }
+        val smart = dialTvs.entries.sortedBy { isPlaceholderName(it.value.name) }.distinctBy { hostOf(it.value) }
+            .map { (id, d) -> Tv(id, d.name.removePrefix("[TV] ").trim(), youTubeOnly = true, samsung = d.manufacturer?.contains("Samsung", true) == true) }
+            .filter { it.name.lowercase() !in castNames }.distinctBy { it.name.lowercase() }
             .sortedBy { it.name }
         // TVs YouTube was cast to before, not on this Wi-Fi now (e.g. you're at work): YouTube over the internet.
         val here = (castTvs + smart).map { it.name.lowercase() }.toSet()
@@ -540,6 +590,7 @@ class MovieSession(private val app: Application) {
         router.removeCallback(routerCallback)
         samsungFinder.stop()
         main.removeCallbacks(dialRepeat)
+        main.removeCallbacks(soundCheckTick)
         main.removeCallbacks(stopWatchers)
         // TVs keep being watched in the background for as long as TheatreSync runs (owner: run in the
         // background however long needed), so the TV card, Stop and ad muting always work.
@@ -587,13 +638,16 @@ class MovieSession(private val app: Application) {
 
     private fun publishNowCasting(list: List<TvWatchers.NowCasting>) {
         rawNowCasting = list
-        noteYouTubePositions(list)
         // Our own movie is shown on the playing screen, not as "now casting".
         // Also hide Google's media player left open with nothing loaded after a movie ends.
         val withOptimistic = optimistic?.let { o ->
             val real = list.any { it.tvId == o.tvId && it.activity.appId == o.activity.appId }
             if (real || SystemClock.elapsedRealtime() > optimisticUntilMs) { optimistic = null; list } else list.filterNot { it.tvId == o.tvId } + o
         } ?: list
+        // Including YouTube cast to a smart TV (The Frame): it reports its position through YouTube, not Cast. Without
+        // this, the headphones player had nothing to follow and "YouTube closed" switched it off at once (owner,
+        // 2026-11-29: "I was able to play on YouTube… but I can't hear anything in my earphones").
+        noteYouTubePositions(withOptimistic)
         val now = SystemClock.elapsedRealtime()
         val visible = withOptimistic.filterNot {
             val a = it.activity
@@ -1519,6 +1573,15 @@ class MovieSession(private val app: Application) {
 
     /** Headphone settings → Re-sync now: re-lock onto the TV from scratch (sync is otherwise automatic). */
     fun resetHeadphoneSync() = guard("resetHeadphoneSync") { player?.resetSync() }
+
+    /** The sound check's "Start the sound again": reloads YouTube's phone player, or re-locks the movie sound. */
+    fun restartHeadphoneSound() = guard("restartHeadphoneSound") {
+        val tv = _ui.value.youTubeHeadphonesTv
+        if (tv == null) { player?.resetSync(); return@guard }
+        soundSinceMs = 0L
+        _ui.update { it.copy(youTubeHeadphonesTv = null, youTubeHeadphonesProblem = null, soundCheck = SoundCheck.Verdict.STARTING) }
+        main.postDelayed({ guard("restartHeadphoneSound") { setYouTubeHeadphones(tv, true) } }, 700)
+    }
 
     // ------------------------------------------------------------- YouTube ad skipper
 
