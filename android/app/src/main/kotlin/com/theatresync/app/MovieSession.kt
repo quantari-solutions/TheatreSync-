@@ -143,6 +143,8 @@ class MovieSession(private val app: Application) {
         val youTubeHeadphonesProblem: String? = null,
         /** Is the sound really reaching the headphones? Null when TheatreSync isn't meant to be playing sound. */
         val soundCheck: SoundCheck.Verdict? = null,
+        /** Samsung TVs (ids) that answered TheatreSync's remote just now: only these show a remote. */
+        val samsungReachable: Set<String> = emptySet(),
         /** Experimental: "Share audio" page (several headphones) shown in the menu. */
         val multiAudio: Boolean = false,
         /** YouTube: what's coming up on each TV (tvId → videos). */
@@ -290,6 +292,8 @@ class MovieSession(private val app: Application) {
         main.postDelayed(dialRepeat, 60_000)
         main.removeCallbacks(soundCheckTick)
         main.postDelayed(soundCheckTick, 2_000)
+        main.removeCallbacks(samsungReachTick)
+        main.post(samsungReachTick)
         // Back in the app: ask every TV for its status now (the card appears with no wait).
         tvWatchers.pollAll()
         scanDial()
@@ -347,6 +351,40 @@ class MovieSession(private val app: Application) {
             ),
         )
         if (verdict != ui.soundCheck) _ui.update { it.copy(soundCheck = verdict) }
+    }
+
+    /**
+     * Every 15 s while the app is open: which Samsung TVs answer on their remote port right now. A remote is only
+     * shown for a TV it can really reach (owner, 2026-11-29: "if it can't connect to the TV then the remote should
+     * not be shown").
+     */
+    private val samsungReachTick = object : Runnable {
+        override fun run() { checkSamsungReach(); main.postDelayed(this, 15_000) }
+    }
+    @Volatile private var samsungChecking = false
+
+    private fun checkSamsungReach() {
+        if (samsungChecking) return
+        val tvs = dialTvs.entries.filter { it.value.manufacturer?.contains("Samsung", true) == true }.map { it.key to hostOf(it.value) }
+        if (tvs.isEmpty()) { if (_ui.value.samsungReachable.isNotEmpty()) _ui.update { it.copy(samsungReachable = emptySet()) }; return }
+        samsungChecking = true
+        Thread({
+            try {
+                val ok = tvs.filter { (_, ip) -> samsungAnswers(ip) }.map { it.first }.toSet()
+                main.post { if (ok != _ui.value.samsungReachable) _ui.update { it.copy(samsungReachable = ok) } }
+            } finally { samsungChecking = false }
+        }, "samsung-reach").apply { isDaemon = true }.start()
+    }
+
+    /** The TV's remote port answers (8001, or 8002 on newer firmware). */
+    private fun samsungAnswers(ip: String) =
+        com.theatresync.core.NetworkPower.portOpen(ip, com.theatresync.core.SamsungTv.INFO_PORT, 1_200) ||
+            com.theatresync.core.NetworkPower.portOpen(ip, 8002, 1_200)
+
+    private fun setSamsungReachable(tvId: String, ok: Boolean) {
+        val now = _ui.value.samsungReachable
+        val next = if (ok) now + tvId else now - tvId
+        if (next != now) _ui.update { it.copy(samsungReachable = next) }
     }
 
     private val dialRepeat = object : Runnable {
@@ -448,7 +486,8 @@ class MovieSession(private val app: Application) {
      * from standby uses Wake-on-LAN with the TV's address learned while it was on.
      */
     fun samsungKey(tvName: String, key: String) = guard("samsungKey") {
-        val d = dialTvs.values.firstOrNull { it.name.removePrefix("[TV] ").trim() == tvName } ?: return@guard say(R.string.yt_no_tv)
+        val entry = dialTvs.entries.firstOrNull { it.value.name.removePrefix("[TV] ").trim() == tvName } ?: return@guard say(R.string.yt_no_tv)
+        val d = entry.value
         val ip = d.appsUrl.substringAfter("//").substringBefore(':')
         Thread({
             val result = when (key) {
@@ -461,6 +500,10 @@ class MovieSession(private val app: Application) {
                 prefs.getString("samsungMac_$ip", null)?.let { com.theatresync.core.SamsungRemote.wake(it) }
             }
             main.post {
+                // The TV stopped answering (turned off, left the Wi-Fi): its remote goes away until it's back.
+                // Power is the exception: the TV may be off on purpose, and Wake-on-LAN was just sent.
+                if (result == com.theatresync.core.SamsungRemote.Result.OK) setSamsungReachable(entry.key, true)
+                else if (result == com.theatresync.core.SamsungRemote.Result.FAILED && key != com.theatresync.core.SamsungRemote.Keys.POWER) setSamsungReachable(entry.key, false)
                 when (result) {
                     com.theatresync.core.SamsungRemote.Result.ALLOW_ON_TV -> say(R.string.samsung_allow)
                     com.theatresync.core.SamsungRemote.Result.FAILED -> if (key != com.theatresync.core.SamsungRemote.Keys.POWER) say(R.string.samsung_no_answer)
@@ -591,6 +634,7 @@ class MovieSession(private val app: Application) {
         samsungFinder.stop()
         main.removeCallbacks(dialRepeat)
         main.removeCallbacks(soundCheckTick)
+        main.removeCallbacks(samsungReachTick)
         main.removeCallbacks(stopWatchers)
         // TVs keep being watched in the background for as long as TheatreSync runs (owner: run in the
         // background however long needed), so the TV card, Stop and ad muting always work.

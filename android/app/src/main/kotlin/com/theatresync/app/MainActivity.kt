@@ -2729,7 +2729,8 @@ internal fun RemoteScreen(
 ) = Screen {
     TopBar(stringResource(R.string.remote), onBack)
     // The Frame and other Samsung TVs on the Wi-Fi: their own remote, inside TheatreSync.
-    ui.tvs.filter { it.samsung && !it.away }.forEach { s -> SamsungRemoteCard(s.name) { key -> onSamsungKey(s.name, key) } }
+    // One remote per TV, and only for a TV that answers right now (no remote for a TV it can't reach).
+    ui.tvs.filter { it.samsung && !it.away && it.id in ui.samsungReachable }.distinctBy { it.name.lowercase() }.forEach { s -> SamsungRemoteCard(s.name) { key -> onSamsungKey(s.name, key) } }
     // Look for projectors / receivers that can be switched on and off (quietly, at most every 10 minutes).
     LaunchedEffect(Unit) { onFindPower(false) }
     Message(ui.message, onDismissMessage)

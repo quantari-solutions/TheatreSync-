@@ -104,7 +104,7 @@ class ScreenshotTest {
     /** The Frame found on the Wi-Fi: its own remote inside TheatreSync. */
     @Test fun remote3_frame() = shot {
         RemoteScreen(
-            Ui(tvs = listOf(Tv("1", "Media Room TV"), Tv("dial:samsung:192.168.1.40", "Samsung The Frame 55", youTubeOnly = true, samsung = true)), connectedTv = "Media Room TV"),
+            Ui(tvs = listOf(Tv("1", "Media Room TV"), Tv("dial:samsung:192.168.1.40", "Samsung The Frame 55", youTubeOnly = true, samsung = true)), connectedTv = "Media Room TV", samsungReachable = setOf("dial:samsung:192.168.1.40")),
             {}, { _, _ -> }, { _, _ -> }, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {},
         )
     }
