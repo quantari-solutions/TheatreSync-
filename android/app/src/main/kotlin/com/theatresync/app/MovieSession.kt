@@ -1696,6 +1696,24 @@ class MovieSession(private val app: Application) {
 
     fun setRoomSoundToo(on: Boolean) = guard("setRoomSoundToo") { _ui.update { it.copy(roomSoundToo = on) } }
 
+    /**
+     * Connects the headphones to whatever is being cast, in step: YouTube on a TV gets "sound in headphones"
+     * switched on; a movie from this phone gets its headphone sound switched on and re-locked. False if nothing
+     * is playing that the headphones could join.
+     */
+    fun connectHeadphonesToCast(): Boolean {
+        val ui = _ui.value
+        if (server != null && ui.phase != Phase.SETUP) {
+            if (!ui.headphonesHere) setHeadphonesHere(true)
+            player?.resetSync()
+            return true
+        }
+        val yt = ui.youTubeHeadphonesTv ?: ui.nowCasting.firstOrNull { it.activity.kind == CastActivity.Kind.YOUTUBE && it.activity.contentId != null && !it.tvId.startsWith(AWAY) }?.tvId
+            ?: return false
+        if (ui.youTubeHeadphonesTv == yt) restartHeadphoneSound() else setYouTubeHeadphones(yt, true)
+        return true
+    }
+
     /** What's playing through TheatreSync right now that the sound check should listen to (null: nothing). */
     fun liveSoundSource(): SoundTest.Source? {
         val ui = _ui.value

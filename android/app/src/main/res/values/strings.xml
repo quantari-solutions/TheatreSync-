@@ -268,6 +268,13 @@
     <string name="hp_device">Play the sound on</string>
     <string name="hp_no_devices">No headphones found. Connect them in Bluetooth first.</string>
     <string name="hp_connect_other">Pair other headphones</string>
+    <string name="fix_title">Fixing it…</string>
+    <string name="fix_connecting">Connecting your headphones to what\'s playing on the TV, in step…</string>
+    <string name="fix_no_headphones">No headphones are connected. Pick yours in the list: the test starts again by itself once they\'re connected.</string>
+    <string name="fix_volume">The phone\'s volume was very low: turning it up.</string>
+    <string name="fix_route">The sound was going somewhere else: moving it to your headphones.</string>
+    <string name="fix_restart">Restarting the headphone sound and locking it to the video again…</string>
+    <string name="fix_tried_again">Fixed what it could and tested again.</string>
     <string name="sound_test_question_movie">Do you hear the movie in your headphones?</string>
     <string name="sound_test_question_youtube">Do you hear the YouTube video in your headphones?</string>
     <string name="sound_test_source_movie">Checked live: the movie\'s own sound, exactly as it plays now.</string>

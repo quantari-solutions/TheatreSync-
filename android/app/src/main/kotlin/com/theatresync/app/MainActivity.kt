@@ -285,7 +285,17 @@ class MainActivity : ComponentActivity() {
                     }
                     LaunchedEffect(openRemote.intValue) { if (openRemote.intValue > 0) page = Page.REMOTE }
                     // Headphones connected or removed: refresh the device lists straight away.
-                    LaunchedEffect(ui.audioDevicesVersion) { refreshAudio() }
+                    LaunchedEffect(ui.audioDevicesVersion) {
+                        refreshAudio()
+                        // Headphones just connected from the sound check: test (and join the cast) by itself.
+                        val asked = testAfterConnectMs
+                        if (asked > 0 && android.os.SystemClock.elapsedRealtime() - asked < 90_000 && headphonesConnected()) {
+                            testAfterConnectMs = 0L
+                            kotlinx.coroutines.delay(1_500) // let Android finish switching the sound over
+                            soundTest.value = SoundTestUi.Idle
+                            runSoundTest()
+                        }
+                    }
                     ui.newDevice?.let { d ->
                         androidx.compose.material3.AlertDialog(
                             onDismissRequest = session::dismissNewDevice,
@@ -447,7 +457,7 @@ class MainActivity : ComponentActivity() {
                                     details = details.value,
                                     namesAllowed = DiagnosticsReport.bluetoothNamesAllowed(this@MainActivity),
                                     onAllow = { askPermissions.launch(runtimePermissions()) },
-                                    onOpenBluetooth = ::pickAudioDevice,
+                                    onOpenBluetooth = ::connectThenTest,
                                     onBack = { page = Page.HOME },
                                     preferredOutputId = ui.preferredOutputId,
                                     onSelectOutput = { id -> session.setPreferredOutput(id); soundTest.value = SoundTestUi.Idle },
@@ -907,27 +917,111 @@ class MainActivity : ComponentActivity() {
         gitHubLastUpload.value = GitHubLink.lastUpload(this)
     }
 
-    private fun runSoundTest() {
-        if (soundTest.value == SoundTestUi.Playing) return
-        soundTest.value = SoundTestUi.Playing
+    private fun runSoundTest() = runSoundTest(0)
+
+    /**
+     * The headphone check. First it joins whatever is being cast (owner, 2026-11-30: "it should automatically
+     * connect and sync with the video being cast"): YouTube on a TV gets its sound in the headphones, a movie from
+     * this phone its headphone sound, both in step. Then it checks that real stream live (sound playing, and where
+     * Android sends it). With nothing being cast it plays the beep instead.
+     */
+    private fun runSoundTest(round: Int) {
+        if (soundTest.value == SoundTestUi.Playing || soundTest.value is SoundTestUi.Fixing) return
         val preferred = session.ui.value.preferredOutputId
-        // Something playing (a movie from this phone, YouTube sound in headphones): check that real stream, live.
-        // Nothing playing: a short beep through the same kind of output.
-        val live = session.liveSoundSource()
+        val joining = session.liveSoundSource() == null && session.connectHeadphonesToCast()
+        soundTest.value = if (joining) SoundTestUi.Fixing(getString(R.string.fix_connecting)) else SoundTestUi.Playing
         Thread({
+            if (joining) {
+                // Give the phone player a moment to start and lock onto the TV (up to 10 s).
+                val am = getSystemService(android.media.AudioManager::class.java)
+                val until = System.currentTimeMillis() + 10_000
+                while (System.currentTimeMillis() < until && !(session.liveSoundSource() != null && am.isMusicActive)) Thread.sleep(250)
+                runOnUiThread { soundTest.value = SoundTestUi.Playing }
+            }
+            val live = session.liveSoundSource()
             val r = if (live != null) SoundTest.live(this, live) else SoundTest.run(this, preferred)
-            runOnUiThread { soundTest.value = SoundTestUi.Done(r) }
+            runOnUiThread { soundTest.value = SoundTestUi.Done(r, round) }
         }, "sound-test").apply { isDaemon = true }.start()
+    }
+
+    /** When the owner connects headphones from the sound check, the test starts by itself once they're connected. */
+    private var testAfterConnectMs = 0L
+
+    private fun headphonesConnected(): Boolean {
+        val am = getSystemService(android.media.AudioManager::class.java) ?: return false
+        val r = SoundTest.Result(null, null, "")
+        return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any { r.copy(deviceType = it.type).isHeadphones }
+    }
+
+    /** Connect headphones, then test (and join the cast) automatically as soon as they're there. */
+    private fun connectThenTest() {
+        val asked = android.os.SystemClock.elapsedRealtime()
+        testAfterConnectMs = asked
+        pickAudioDevice()
+        // Headphones that were already connected don't announce anything: if they're there and nothing else
+        // started the test within 12 s (time to pick them in Android's sheet), start it anyway.
+        window.decorView.postDelayed({
+            if (testAfterConnectMs == asked && headphonesConnected()) {
+                testAfterConnectMs = 0L
+                soundTest.value = SoundTestUi.Idle
+                runSoundTest()
+            }
+        }, 12_000)
+    }
+
+    /**
+     * After a "No": fixes what it can by itself, then tests again (twice at most). Headphones missing → ask to
+     * connect them (the test resumes when they are); volume at zero → up; sound going elsewhere → headphones;
+     * then restart the headphone sound and re-lock it to the video.
+     */
+    private fun troubleshootSound(r: SoundTest.Result, round: Int) {
+        val am = getSystemService(android.media.AudioManager::class.java)
+        fun step(res: Int) = runOnUiThread { soundTest.value = SoundTestUi.Fixing(getString(res)) }
+        if (!headphonesConnected()) {
+            step(R.string.fix_no_headphones)
+            connectThenTest()
+            return
+        }
+        Thread({
+            try {
+                val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                if (am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) < max / 5) {
+                    step(R.string.fix_volume)
+                    am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (max * 0.4).toInt().coerceAtLeast(1), android.media.AudioManager.FLAG_SHOW_UI)
+                    Thread.sleep(800)
+                }
+                if (!r.isHeadphones) {
+                    step(R.string.fix_route)
+                    val hp = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { d -> r.copy(deviceType = d.type).isHeadphones }
+                    runOnUiThread { hp?.let { session.setPreferredOutput(it.id) } }
+                    Thread.sleep(1_000)
+                    // YouTube's player follows Android's media device: if it still isn't the headphones, let the
+                    // owner pick them in Android's own sheet; the test resumes by itself.
+                    if (r.source == SoundTest.Source.YOUTUBE || hp == null) { runOnUiThread { connectThenTest() }; return@Thread }
+                }
+                step(R.string.fix_restart)
+                runOnUiThread { session.connectHeadphonesToCast() }
+                Thread.sleep(4_000)
+                runOnUiThread { soundTest.value = SoundTestUi.Idle; runSoundTest(round) }
+            } catch (e: Exception) {
+                CrashReporter.handled(this, "sound troubleshoot", e)
+                runOnUiThread { soundTest.value = SoundTestUi.Answered(r, false) }
+            }
+        }, "sound-fix").apply { isDaemon = true }.start()
     }
 
     /** The owner's answer is recorded so a failed test reaches Claude with the routing details. */
     private fun answerSoundTest(heard: Boolean) {
-        val r = (soundTest.value as? SoundTestUi.Done)?.result ?: return
+        val done = soundTest.value as? SoundTestUi.Done ?: return
+        val r = done.result
         val summary = "Sound test (${r.source}${r.soundPlaying?.let { ", sound playing=$it" } ?: ""}): heard=$heard, routed to ${r.deviceName ?: "unknown"} (type ${r.deviceType}, ${r.route})" +
             (r.error?.let { ", error $it" } ?: "") + ", outputs: " +
             DiagnosticsReport.friendlyOutputs(this).joinToString { "${it.name}/${it.kind}" }
         session.recordSoundTest(summary)
-        if (!heard || !r.isHeadphones) CrashReporter.handled(this, "headphone sound test", IllegalStateException(summary))
+        // The report goes once, after the fixes didn't help (not on every "No").
+        if (heard && r.isHeadphones) { soundTest.value = SoundTestUi.Answered(r, true); return }
+        if (done.round < 2) { troubleshootSound(r, done.round + 1); return }
+        CrashReporter.handled(this, "headphone sound test", IllegalStateException(summary))
         soundTest.value = SoundTestUi.Answered(r, heard)
     }
 
@@ -2544,7 +2638,9 @@ internal fun ReconnectingScreen(onBack: () -> Unit) = Screen {
 sealed interface SoundTestUi {
     data object Idle : SoundTestUi
     data object Playing : SoundTestUi
-    data class Done(val result: SoundTest.Result) : SoundTestUi
+    data class Done(val result: SoundTest.Result, val round: Int = 0) : SoundTestUi
+    /** Fixing it by itself after a "No": what it's doing right now. */
+    data class Fixing(val step: String) : SoundTestUi
     data class Answered(val result: SoundTest.Result, val heard: Boolean) : SoundTestUi
 }
 
@@ -2557,8 +2653,13 @@ private fun SoundTestCard(state: SoundTestUi, onRun: () -> Unit, onAnswer: (Bool
         when (state) {
             SoundTestUi.Idle -> GoldButton(stringResource(R.string.sound_test_run), onRun, Modifier.fillMaxWidth().testTag("sound_test_run"), height = 52.dp, leading = "♪")
             SoundTestUi.Playing -> StatusPill(stringResource(R.string.sound_test_playing), Q.Primary, pulsing = true)
+            is SoundTestUi.Fixing -> {
+                StatusPill(stringResource(R.string.fix_title), Q.Primary, pulsing = true)
+                Body(state.step)
+            }
             is SoundTestUi.Done -> {
                 SoundTestRoute(state.result)
+                if (state.round > 0) Hint(stringResource(R.string.fix_tried_again))
                 Text(
                     stringResource(
                         when (state.result.source) {
