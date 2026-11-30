@@ -1,8 +1,8 @@
 {
-  "versionCode": 44,
-  "versionName": "0.7.9",
-  "apkUrl": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/TheatreSync-0.7.9.apk",
-  "sha256": "1affd8e75aa140d71eaa5569471d5ac0e6f410a94d8af850f586211708ef45f8",
-  "sizeBytes": 24350427,
-  "notes": "The Frame: link YouTube with the TV's code, clearer reasons when it fails, Netflix and Prime buttons on The Frame remote. Crash reports now upload automatically, all together, and the GitHub code pastes in one go."
+  "versionCode": 45,
+  "versionName": "0.7.10",
+  "apkUrl": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/TheatreSync-0.7.10.apk",
+  "sha256": "7db8faa7ff43182cc1c7b2b0948f0b80fb4123a069844bd2c8a83bd4b920b25c",
+  "sizeBytes": 24408930,
+  "notes": "Headphones: YouTube earphone sound no longer switches itself off, a live sound check with one-tap fixes, and Test sound that connects to what's being cast and fixes problems by itself. One Samsung remote per TV, shown only while the TV answers. Pair other headphones: this phone or a friend's. Updates can't loop any more. GitHub sign-in opens in the app with your passkey."
 }
