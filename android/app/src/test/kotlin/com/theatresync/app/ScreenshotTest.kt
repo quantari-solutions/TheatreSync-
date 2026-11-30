@@ -104,7 +104,7 @@ class ScreenshotTest {
     /** The Frame found on the Wi-Fi: its own remote inside TheatreSync. */
     @Test fun remote3_frame() = shot {
         RemoteScreen(
-            Ui(tvs = listOf(Tv("1", "Media Room TV"), Tv("dial:samsung:192.168.1.40", "Samsung The Frame 55", youTubeOnly = true, samsung = true)), connectedTv = "Media Room TV"),
+            Ui(tvs = listOf(Tv("1", "Media Room TV"), Tv("dial:samsung:192.168.1.40", "Samsung The Frame 55", youTubeOnly = true, samsung = true)), connectedTv = "Media Room TV", samsungReachable = setOf("dial:samsung:192.168.1.40")),
             {}, { _, _ -> }, { _, _ -> }, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {},
         )
     }
@@ -266,6 +266,20 @@ class ScreenshotTest {
             soundTest = SoundTestUi.Done(SoundTest.Result("WH-1000XM4", android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "BLUETOOTH_A2DP")),
         )
     }
+    @Test fun headphones7_liveMovieCheck() = shot {
+        HeadphonesScreen(
+            listOf(DiagnosticsReport.Output("WH-1000XM4", DiagnosticsReport.Kind.BLUETOOTH, 11)),
+            details, namesAllowed = true, onAllow = {}, onOpenBluetooth = {}, onBack = {},
+            soundTest = SoundTestUi.Done(SoundTest.Result("WH-1000XM4", android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "BLUETOOTH_A2DP", source = SoundTest.Source.MOVIE, soundPlaying = true)),
+        )
+    }
+    @Test fun headphones8_fixing() = shot {
+        HeadphonesScreen(
+            listOf(DiagnosticsReport.Output("WH-1000XM4", DiagnosticsReport.Kind.BLUETOOTH, 11)),
+            details, namesAllowed = true, onAllow = {}, onOpenBluetooth = {}, onBack = {},
+            soundTest = SoundTestUi.Fixing("Restarting the headphone sound and locking it to the video again…"),
+        )
+    }
     @Test fun headphones6_soundTestWrongDevice() = shot {
         HeadphonesScreen(
             listOf(DiagnosticsReport.Output("WH-1000XM4", DiagnosticsReport.Kind.BLUETOOTH, 11)),
@@ -281,6 +295,15 @@ class ScreenshotTest {
     @Test fun github3_connected() = shot { ConnectGitHubScreen(true, true, null, GitHubState.DONE, {}, {}, {}, {}, lastUpload = "Uploaded #21 · 18 Nov 2026, 22:14") }
     @Test fun github4_setup() = shot { ConnectGitHubScreen(false, false, null, GitHubState.IDLE, {}, {}, {}, {}) }
     @Test fun crashTimeline() = shot { CrashReportsScreen(listOf(handled.copy(reference = "#3"), crash), autoReports = true, onSendGitHub = {}, onShare = {}, onBack = {}) }
+    @Test fun soundCheck() = shot {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            SoundCheckBanner(SoundCheck.Verdict.OK) {}
+            SoundCheckBanner(SoundCheck.Verdict.STARTING) {}
+            SoundCheckBanner(SoundCheck.Verdict.SILENT) {}
+            SoundCheckBanner(SoundCheck.Verdict.VOLUME_ZERO) {}
+            SoundCheckBanner(SoundCheck.Verdict.NO_HEADPHONES) {}
+        }
+    }
     @Test fun crashTimelineEmpty() = shot { CrashReportsScreen(emptyList(), {}, {}, {}) }
 }
 

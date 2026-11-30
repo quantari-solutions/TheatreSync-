@@ -106,6 +106,12 @@ class CrashSafetyTest {
         rule.onNodeWithTag("sound_test_run").performScrollTo().performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Did you hear the beeps", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("sound_test_no").performScrollTo().performClick()
-        rule.onNodeWithText("Test again").performScrollTo().assertIsDisplayed()
+        // "No" starts fixing it by itself (owner, 2026-11-30). The emulator has no headphones, so the first step is
+        // asking to connect them (the test resumes by itself once they are).
+        rule.waitUntil(10_000) {
+            listOf("Fixing it", "No headphones are connected", "Fixed what it could").any { t ->
+                rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
     }
 }

@@ -199,6 +199,8 @@ class MainActivity : ComponentActivity() {
     /** "Share by NFC" screen open: this phone answers guest taps with the listening page, and TheatreSync
      *  is the preferred NFC app so Android doesn't ask which app to use. */
     private val nfcSharing = mutableStateOf(false)
+    /** "Pair other headphones" asks: on this phone, or a friend's phone (TapIn)? */
+    private val pairChoice = mutableStateOf(false)
 
     private fun setNfcSharing(on: Boolean, url: String?) {
         nfcSharing.value = on
@@ -283,7 +285,17 @@ class MainActivity : ComponentActivity() {
                     }
                     LaunchedEffect(openRemote.intValue) { if (openRemote.intValue > 0) page = Page.REMOTE }
                     // Headphones connected or removed: refresh the device lists straight away.
-                    LaunchedEffect(ui.audioDevicesVersion) { refreshAudio() }
+                    LaunchedEffect(ui.audioDevicesVersion) {
+                        refreshAudio()
+                        // Headphones just connected from the sound check: test (and join the cast) by itself.
+                        val asked = testAfterConnectMs
+                        if (asked > 0 && android.os.SystemClock.elapsedRealtime() - asked < 90_000 && headphonesConnected()) {
+                            testAfterConnectMs = 0L
+                            kotlinx.coroutines.delay(1_500) // let Android finish switching the sound over
+                            soundTest.value = SoundTestUi.Idle
+                            runSoundTest()
+                        }
+                    }
                     ui.newDevice?.let { d ->
                         androidx.compose.material3.AlertDialog(
                             onDismissRequest = session::dismissNewDevice,
@@ -295,10 +307,16 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     val listenUrl = ui.joinAddress?.let { "http://$it/listen" }
+                    // TapIn link: the movie playing from this phone, else YouTube on a TV (whoever cast it).
+                    val tapInTv = ui.nowCasting.firstOrNull { it.activity.kind == CastActivity.Kind.YOUTUBE && !it.tvId.startsWith("dial:away:") }?.tvId
+                    val sheetTapIn = listenUrl ?: tapInTv?.let { id -> remember(id) { session.youTubeTapInUrl(id) } }
+                    // "Pair other headphones": this phone's Bluetooth, or a friend's phone by QR / NFC (TapIn).
+                    if (pairChoice.value) PairChoiceDialog(
+                        onThisPhone = { pairChoice.value = false; pickAudioDevice() },
+                        onFriend = { pairChoice.value = false; setNfcSharing(true, sheetTapIn) },
+                        onDismiss = { pairChoice.value = false },
+                    )
                     if (audioSheet.value) {
-                        // TapIn link: the movie playing from this phone, else YouTube on a TV (whoever cast it).
-                        val ytTv = ui.nowCasting.firstOrNull { it.activity.kind == CastActivity.Kind.YOUTUBE && !it.tvId.startsWith("dial:away:") }?.tvId
-                        val sheetTapIn = listenUrl ?: ytTv?.let { id -> remember(id) { session.youTubeTapInUrl(id) } }
                         AudioSheet(
                             ui = ui,
                             outputs = outputs.value,
@@ -309,6 +327,8 @@ class MainActivity : ComponentActivity() {
                             onRoomSpeakers = session::setRoomSpeakers,
                             onSelectOutput = session::setPreferredOutput,
                             onPickDevice = ::pickAudioDevice,
+                            onPairOther = { pairChoice.value = true },
+                            onSoundFix = ::fixSound,
                             onShareNfc = { setNfcSharing(true, sheetTapIn) },
                             onShowQr = { qrDialog.value = true },
                             onGuestSound = session::setGuestSound,
@@ -380,7 +400,9 @@ class MainActivity : ComponentActivity() {
                     // YouTube sound in the headphones: one phone player for as long as it's on, created here (before
                     // the opening, so the opening never interrupts the sound) and shown wherever it fits below.
                     val ytTv = ui.youTubeHeadphonesTv
-                    val ytVideo = ytTv?.let { id -> ui.nowCasting.firstOrNull { it.tvId == id }?.activity?.contentId }
+                    // The video it follows: kept by the session while headphones are on, so a TV status that leaves the
+                    // video out (or a moment the TV drops off the list) never destroys the player mid-film.
+                    val ytVideo = ytTv?.let { id -> ui.youTubeHeadphonesVideo ?: ui.nowCasting.firstOrNull { it.tvId == id }?.activity?.contentId }
                     val ytWeb = if (ytTv != null && ytVideo != null) {
                         rememberYouTubeHeadphonesWeb(ytTv, ytVideo, { session.youTubeTarget(ytTv) }, session::onYouTubeHeadphonesReport)
                     } else null
@@ -435,7 +457,7 @@ class MainActivity : ComponentActivity() {
                                     details = details.value,
                                     namesAllowed = DiagnosticsReport.bluetoothNamesAllowed(this@MainActivity),
                                     onAllow = { askPermissions.launch(runtimePermissions()) },
-                                    onOpenBluetooth = ::pickAudioDevice,
+                                    onOpenBluetooth = ::connectThenTest,
                                     onBack = { page = Page.HOME },
                                     preferredOutputId = ui.preferredOutputId,
                                     onSelectOutput = { id -> session.setPreferredOutput(id); soundTest.value = SoundTestUi.Idle },
@@ -449,6 +471,7 @@ class MainActivity : ComponentActivity() {
                                     outputs = outputs.value,
                                     onSelectOutput = { id -> session.setPreferredOutput(id) },
                                     onPickDevice = ::pickAudioDevice,
+                                    onPairOther = { pairChoice.value = true },
                                     onResetSync = session::resetHeadphoneSync,
                                     onFx = session::setFx,
                                     onSoundTest = { refreshAudio(); page = Page.HEADPHONES },
@@ -462,7 +485,7 @@ class MainActivity : ComponentActivity() {
                                     code = gitHubCode.value,
                                     state = gitHubState.value,
                                     onStart = ::startGitHubConnect,
-                                    onOpenGitHub = { c -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, c.verificationUri.toUri())) } },
+                                    onOpenGitHub = { c -> openGitHubPanel(c) },
                                     onCopyCode = ::copyGitHubCode,
                                     onDisconnect = { GitHubLink.disconnect(this@MainActivity); gitHubConnected.value = false; gitHubLastUpload.value = null },
                                     onBack = { page = Page.SETTINGS },
@@ -542,7 +565,7 @@ class MainActivity : ComponentActivity() {
                                             code = gitHubCode.value,
                                             state = gitHubState.value,
                                             onStart = ::startGitHubConnect,
-                                            onOpenGitHub = { c -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, c.verificationUri.toUri())) } },
+                                            onOpenGitHub = { c -> openGitHubPanel(c) },
                                     onCopyCode = ::copyGitHubCode,
                                             onDisconnect = { GitHubLink.disconnect(this@MainActivity); gitHubConnected.value = false; gitHubLastUpload.value = null },
                                             onCreateApp = { runCatching { startActivity(Intent(Intent.ACTION_VIEW, GitHubLink.createAppUrl.toUri())) } },
@@ -619,6 +642,8 @@ class MainActivity : ComponentActivity() {
                                         ytHeadphonesOn = ui.youTubeHeadphonesTv == c.tvId,
                                         ytHeadphonesDriftMs = ui.youTubeHeadphonesDriftMs,
                                         ytHeadphonesProblem = ui.youTubeHeadphonesProblem,
+                                        soundCheck = ui.soundCheck,
+                                        onSoundFix = ::fixSound,
                                         onYtHeadphones = { on -> session.setYouTubeHeadphones(c.tvId, on) },
                                         // On this page the headphones player sits inside its card (not floating over the page).
                                         ytPlayer = if (ytWeb != null && ytVideo != null && ytTv == c.tvId) { { YouTubeHeadphonesView(ytWeb, ytVideo, compact = true) } } else null,
@@ -688,6 +713,7 @@ class MainActivity : ComponentActivity() {
                                     onAudio = { refreshAudio(); audioSheet.value = true },
                                     onRemote = { page = Page.REMOTE },
                                     onShareNfc = { ui.joinAddress?.let { setNfcSharing(true, "http://$it/listen") } },
+                                    onSoundFix = ::fixSound,
                                 )
                             }
                         }
@@ -748,6 +774,19 @@ class MainActivity : ComponentActivity() {
      * headphones and connects them with one tap. Apps can't connect Bluetooth audio
      * devices themselves. Falls back to Bluetooth settings on phones without it.
      */
+    /** The one-tap fix offered by the sound check. */
+    private fun fixSound(v: SoundCheck.Verdict) {
+        when (v) {
+            SoundCheck.Verdict.NO_HEADPHONES, SoundCheck.Verdict.WRONG_OUTPUT -> pickAudioDevice()
+            SoundCheck.Verdict.VOLUME_ZERO -> runCatching {
+                val am = getSystemService(android.media.AudioManager::class.java)
+                val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (max * 0.4).toInt().coerceAtLeast(1), android.media.AudioManager.FLAG_SHOW_UI)
+            }
+            else -> session.restartHeadphoneSound()
+        }
+    }
+
     private fun pickAudioDevice() {
         val shown = runCatching {
             androidx.mediarouter.app.SystemOutputSwitcherDialogController.showDialog(this)
@@ -878,24 +917,111 @@ class MainActivity : ComponentActivity() {
         gitHubLastUpload.value = GitHubLink.lastUpload(this)
     }
 
-    private fun runSoundTest() {
-        if (soundTest.value == SoundTestUi.Playing) return
-        soundTest.value = SoundTestUi.Playing
+    private fun runSoundTest() = runSoundTest(0)
+
+    /**
+     * The headphone check. First it joins whatever is being cast (owner, 2026-11-30: "it should automatically
+     * connect and sync with the video being cast"): YouTube on a TV gets its sound in the headphones, a movie from
+     * this phone its headphone sound, both in step. Then it checks that real stream live (sound playing, and where
+     * Android sends it). With nothing being cast it plays the beep instead.
+     */
+    private fun runSoundTest(round: Int) {
+        if (soundTest.value == SoundTestUi.Playing || soundTest.value is SoundTestUi.Fixing) return
         val preferred = session.ui.value.preferredOutputId
+        val joining = session.liveSoundSource() == null && session.connectHeadphonesToCast()
+        soundTest.value = if (joining) SoundTestUi.Fixing(getString(R.string.fix_connecting)) else SoundTestUi.Playing
         Thread({
-            val r = SoundTest.run(this, preferred)
-            runOnUiThread { soundTest.value = SoundTestUi.Done(r) }
+            if (joining) {
+                // Give the phone player a moment to start and lock onto the TV (up to 10 s).
+                val am = getSystemService(android.media.AudioManager::class.java)
+                val until = System.currentTimeMillis() + 10_000
+                while (System.currentTimeMillis() < until && !(session.liveSoundSource() != null && am.isMusicActive)) Thread.sleep(250)
+                runOnUiThread { soundTest.value = SoundTestUi.Playing }
+            }
+            val live = session.liveSoundSource()
+            val r = if (live != null) SoundTest.live(this, live) else SoundTest.run(this, preferred)
+            runOnUiThread { soundTest.value = SoundTestUi.Done(r, round) }
         }, "sound-test").apply { isDaemon = true }.start()
+    }
+
+    /** When the owner connects headphones from the sound check, the test starts by itself once they're connected. */
+    private var testAfterConnectMs = 0L
+
+    private fun headphonesConnected(): Boolean {
+        val am = getSystemService(android.media.AudioManager::class.java) ?: return false
+        val r = SoundTest.Result(null, null, "")
+        return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any { r.copy(deviceType = it.type).isHeadphones }
+    }
+
+    /** Connect headphones, then test (and join the cast) automatically as soon as they're there. */
+    private fun connectThenTest() {
+        val asked = android.os.SystemClock.elapsedRealtime()
+        testAfterConnectMs = asked
+        pickAudioDevice()
+        // Headphones that were already connected don't announce anything: if they're there and nothing else
+        // started the test within 12 s (time to pick them in Android's sheet), start it anyway.
+        window.decorView.postDelayed({
+            if (testAfterConnectMs == asked && headphonesConnected()) {
+                testAfterConnectMs = 0L
+                soundTest.value = SoundTestUi.Idle
+                runSoundTest()
+            }
+        }, 12_000)
+    }
+
+    /**
+     * After a "No": fixes what it can by itself, then tests again (twice at most). Headphones missing → ask to
+     * connect them (the test resumes when they are); volume at zero → up; sound going elsewhere → headphones;
+     * then restart the headphone sound and re-lock it to the video.
+     */
+    private fun troubleshootSound(r: SoundTest.Result, round: Int) {
+        val am = getSystemService(android.media.AudioManager::class.java)
+        fun step(res: Int) = runOnUiThread { soundTest.value = SoundTestUi.Fixing(getString(res)) }
+        if (!headphonesConnected()) {
+            step(R.string.fix_no_headphones)
+            connectThenTest()
+            return
+        }
+        Thread({
+            try {
+                val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+                if (am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) < max / 5) {
+                    step(R.string.fix_volume)
+                    am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (max * 0.4).toInt().coerceAtLeast(1), android.media.AudioManager.FLAG_SHOW_UI)
+                    Thread.sleep(800)
+                }
+                if (!r.isHeadphones) {
+                    step(R.string.fix_route)
+                    val hp = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { d -> r.copy(deviceType = d.type).isHeadphones }
+                    runOnUiThread { hp?.let { session.setPreferredOutput(it.id) } }
+                    Thread.sleep(1_000)
+                    // YouTube's player follows Android's media device: if it still isn't the headphones, let the
+                    // owner pick them in Android's own sheet; the test resumes by itself.
+                    if (r.source == SoundTest.Source.YOUTUBE || hp == null) { runOnUiThread { connectThenTest() }; return@Thread }
+                }
+                step(R.string.fix_restart)
+                runOnUiThread { session.connectHeadphonesToCast() }
+                Thread.sleep(4_000)
+                runOnUiThread { soundTest.value = SoundTestUi.Idle; runSoundTest(round) }
+            } catch (e: Exception) {
+                CrashReporter.handled(this, "sound troubleshoot", e)
+                runOnUiThread { soundTest.value = SoundTestUi.Answered(r, false) }
+            }
+        }, "sound-fix").apply { isDaemon = true }.start()
     }
 
     /** The owner's answer is recorded so a failed test reaches Claude with the routing details. */
     private fun answerSoundTest(heard: Boolean) {
-        val r = (soundTest.value as? SoundTestUi.Done)?.result ?: return
-        val summary = "Sound test: heard=$heard, routed to ${r.deviceName ?: "unknown"} (type ${r.deviceType}, ${r.route})" +
+        val done = soundTest.value as? SoundTestUi.Done ?: return
+        val r = done.result
+        val summary = "Sound test (${r.source}${r.soundPlaying?.let { ", sound playing=$it" } ?: ""}): heard=$heard, routed to ${r.deviceName ?: "unknown"} (type ${r.deviceType}, ${r.route})" +
             (r.error?.let { ", error $it" } ?: "") + ", outputs: " +
             DiagnosticsReport.friendlyOutputs(this).joinToString { "${it.name}/${it.kind}" }
         session.recordSoundTest(summary)
-        if (!heard || !r.isHeadphones) CrashReporter.handled(this, "headphone sound test", IllegalStateException(summary))
+        // The report goes once, after the fixes didn't help (not on every "No").
+        if (heard && r.isHeadphones) { soundTest.value = SoundTestUi.Answered(r, true); return }
+        if (done.round < 2) { troubleshootSound(r, done.round + 1); return }
+        CrashReporter.handled(this, "headphone sound test", IllegalStateException(summary))
         soundTest.value = SoundTestUi.Answered(r, heard)
     }
 
@@ -929,6 +1055,23 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread { gitHubState.value = GitHubState.FAILED; gitHubCode.value = null }
             }
         }, "github-connect").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * GitHub's "enter the code" page in a Chrome panel that slides up over TheatreSync (owner: "within the app...
+     * it should be able to use the passkey"). An app's own web page can't use passkeys for github.com (Android only
+     * allows that for sites that list the app), but this panel is Chrome's, so the owner's GitHub sign-in and passkey
+     * work. When GitHub approves, the app (already checking) notices, and coming back closes the panel.
+     */
+    private fun openGitHubPanel(code: GitHubLink.DeviceCode) {
+        val uri = code.verificationUri.toUri()
+        val panel = androidx.browser.customtabs.CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .setUrlBarHidingEnabled(true)
+            .setShareState(androidx.browser.customtabs.CustomTabsIntent.SHARE_STATE_OFF)
+            .setDefaultColorSchemeParams(androidx.browser.customtabs.CustomTabColorSchemeParams.Builder().setToolbarColor(0xFF000000.toInt()).build())
+            .build()
+        if (runCatching { panel.launchUrl(this, uri) }.isFailure) runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
     }
 
     /** Copies the GitHub sign-in code, so it can just be pasted on GitHub's page. */
@@ -1681,6 +1824,7 @@ internal fun PlayingScreen(
     onSubtitlesOn: (Boolean) -> Unit = {},
     onResync: () -> Unit = {},
     onShareNfc: () -> Unit = {},
+    onSoundFix: (SoundCheck.Verdict) -> Unit = {},
 ) = Screen {
     TopBar(stringResource(R.string.movie_player), onBack) { PlayerActions(onAudio, onRemote, onPip) }
     Eyebrow(
@@ -1698,6 +1842,7 @@ internal fun PlayingScreen(
     )
     GradientText(ui.movieTitle ?: "", MaterialTheme.typography.headlineMedium)
     Message(ui.message, onDismiss)
+    SoundCheckBanner(ui.soundCheck, onSoundFix)
 
     QCard(highlighted = ui.phase == Phase.PLAYING) {
         SeekBar(ui.positionMs, ui.durationMs, onSeekTo, Modifier.testTag("movie_seek"))
@@ -1914,6 +2059,8 @@ internal fun NowCastingScreen(
     ytHeadphonesOn: Boolean = false,
     ytHeadphonesDriftMs: Long? = null,
     ytHeadphonesProblem: String? = null,
+    soundCheck: SoundCheck.Verdict? = null,
+    onSoundFix: (SoundCheck.Verdict) -> Unit = {},
     onYtHeadphones: (Boolean) -> Unit = {},
     /** The YouTube headphones player, shown inside its card while sound in headphones is on. */
     ytPlayer: (@Composable () -> Unit)? = null,
@@ -1965,6 +2112,7 @@ internal fun NowCastingScreen(
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Q.Primary),
             )
         }
+        if (ytHeadphonesOn) SoundCheckBanner(soundCheck, onSoundFix)
         if (ytHeadphonesOn) {
             // The TV's sound, going to your headphones.
             Spacer(Modifier.height(10.dp))
@@ -2490,7 +2638,9 @@ internal fun ReconnectingScreen(onBack: () -> Unit) = Screen {
 sealed interface SoundTestUi {
     data object Idle : SoundTestUi
     data object Playing : SoundTestUi
-    data class Done(val result: SoundTest.Result) : SoundTestUi
+    data class Done(val result: SoundTest.Result, val round: Int = 0) : SoundTestUi
+    /** Fixing it by itself after a "No": what it's doing right now. */
+    data class Fixing(val step: String) : SoundTestUi
     data class Answered(val result: SoundTest.Result, val heard: Boolean) : SoundTestUi
 }
 
@@ -2503,9 +2653,23 @@ private fun SoundTestCard(state: SoundTestUi, onRun: () -> Unit, onAnswer: (Bool
         when (state) {
             SoundTestUi.Idle -> GoldButton(stringResource(R.string.sound_test_run), onRun, Modifier.fillMaxWidth().testTag("sound_test_run"), height = 52.dp, leading = "♪")
             SoundTestUi.Playing -> StatusPill(stringResource(R.string.sound_test_playing), Q.Primary, pulsing = true)
+            is SoundTestUi.Fixing -> {
+                StatusPill(stringResource(R.string.fix_title), Q.Primary, pulsing = true)
+                Body(state.step)
+            }
             is SoundTestUi.Done -> {
                 SoundTestRoute(state.result)
-                Text(stringResource(R.string.sound_test_question), style = MaterialTheme.typography.titleMedium, color = Q.Text)
+                if (state.round > 0) Hint(stringResource(R.string.fix_tried_again))
+                Text(
+                    stringResource(
+                        when (state.result.source) {
+                            SoundTest.Source.MOVIE -> R.string.sound_test_question_movie
+                            SoundTest.Source.YOUTUBE -> R.string.sound_test_question_youtube
+                            SoundTest.Source.BEEP -> R.string.sound_test_question
+                        },
+                    ),
+                    style = MaterialTheme.typography.titleMedium, color = Q.Text,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GoldButton(stringResource(R.string.sound_test_yes), { onAnswer(true) }, Modifier.weight(1f).testTag("sound_test_yes"), height = 48.dp)
                     GhostButton(stringResource(R.string.sound_test_no), { onAnswer(false) }, Modifier.weight(1f).testTag("sound_test_no"))
@@ -2529,6 +2693,16 @@ private fun SoundTestCard(state: SoundTestUi, onRun: () -> Unit, onAnswer: (Bool
 @Composable
 private fun SoundTestRoute(r: SoundTest.Result) {
     val where = r.deviceName ?: stringResource(R.string.unknown_device)
+    Hint(
+        stringResource(
+            when (r.source) {
+                SoundTest.Source.MOVIE -> R.string.sound_test_source_movie
+                SoundTest.Source.YOUTUBE -> R.string.sound_test_source_youtube
+                SoundTest.Source.BEEP -> R.string.sound_test_source_beep
+            },
+        ),
+    )
+    if (r.soundPlaying == false) Body(stringResource(R.string.sound_test_silent))
     if (r.error != null) {
         Body(stringResource(R.string.sound_test_error, r.error))
     } else {
@@ -2680,7 +2854,8 @@ internal fun RemoteScreen(
 ) = Screen {
     TopBar(stringResource(R.string.remote), onBack)
     // The Frame and other Samsung TVs on the Wi-Fi: their own remote, inside TheatreSync.
-    ui.tvs.filter { it.samsung && !it.away }.forEach { s -> SamsungRemoteCard(s.name) { key -> onSamsungKey(s.name, key) } }
+    // One remote per TV, and only for a TV that answers right now (no remote for a TV it can't reach).
+    ui.tvs.filter { it.samsung && !it.away && it.id in ui.samsungReachable }.distinctBy { it.name.lowercase() }.forEach { s -> SamsungRemoteCard(s.name) { key -> onSamsungKey(s.name, key) } }
     // Look for projectors / receivers that can be switched on and off (quietly, at most every 10 minutes).
     LaunchedEffect(Unit) { onFindPower(false) }
     Message(ui.message, onDismissMessage)
@@ -2801,6 +2976,7 @@ internal fun HeadphoneSettingsScreen(
     onSoundTest: () -> Unit,
     onBack: () -> Unit,
     onAutoSwitch: (Boolean) -> Unit = {},
+    onPairOther: () -> Unit = onPickDevice,
 ) = Screen {
     TopBar(stringResource(R.string.hp_settings), onBack)
     // Be upfront: choosing headphones here can't move YouTube's sound off the TV.
@@ -2833,7 +3009,7 @@ internal fun HeadphoneSettingsScreen(
         }
         SwitchRow("⚡", stringResource(R.string.auto_switch), ui.autoSwitch, onAutoSwitch)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GhostButton(stringResource(R.string.hp_connect_other), onPickDevice, Modifier.weight(1f), height = 48.dp)
+            GhostButton(stringResource(R.string.hp_connect_other), onPairOther, Modifier.weight(1f), height = 48.dp)
             GhostButton(stringResource(R.string.hp_test), onSoundTest, Modifier.weight(1f), height = 48.dp)
         }
         Hint(stringResource(R.string.hp_one_device))
@@ -3101,6 +3277,8 @@ internal fun AudioSheet(
     tapInUrl: String? = listenUrl,
     onSelectOutput: (Int?) -> Unit,
     onPickDevice: () -> Unit,
+    onPairOther: () -> Unit = onPickDevice,
+    onSoundFix: (SoundCheck.Verdict) -> Unit = {},
     onShareNfc: () -> Unit,
     onShowQr: () -> Unit,
     onGuestSound: (String, Boolean) -> Unit = { _, _ -> },
@@ -3138,6 +3316,7 @@ internal fun AudioSheet(
                 tag = "check_room", onChange = onRoomSpeakers,
             )
 
+            SoundCheckBanner(ui.soundCheck, onSoundFix)
             // Headphones and the phone speaker. Android plays on one Bluetooth headset at a time.
             val active = outputs.firstOrNull { o -> o.id == ui.preferredOutputId } ?: outputs.firstOrNull { it.kind != DiagnosticsReport.Kind.SPEAKER } ?: outputs.firstOrNull()
             val names = (outputs.map { it.name } + connectedHeadsets).distinct()
@@ -3171,7 +3350,7 @@ internal fun AudioSheet(
                     Hint(stringResource(R.string.two_headsets_text))
                 }
             }
-            GhostButton(stringResource(R.string.hp_connect_other), onPickDevice, Modifier.fillMaxWidth(), height = 48.dp)
+            GhostButton(stringResource(R.string.hp_connect_other), onPairOther, Modifier.fillMaxWidth(), height = 48.dp)
 
             // TapIn: its own section. Friends listen on their own phones (QR right here, or NFC), for a movie
             // from this phone and for YouTube on the TV.
@@ -3245,6 +3424,55 @@ private fun CheckRow(checked: Boolean, title: String, subtitle: String?, tag: St
             subtitle?.let { Hint(it) }
         }
     }
+}
+
+/**
+ * What's happening with the headphone sound right now (see [SoundCheck]): a short status, and when something is
+ * wrong, what and a one-tap fix. Nothing when TheatreSync isn't meant to be playing sound.
+ */
+@Composable
+internal fun SoundCheckBanner(v: SoundCheck.Verdict?, onFix: (SoundCheck.Verdict) -> Unit) {
+    v ?: return
+    if (!SoundCheck.isProblem(v)) {
+        val (text, color) = when (v) {
+            SoundCheck.Verdict.OK -> stringResource(R.string.sound_ok) to Q.Success
+            SoundCheck.Verdict.TV_PAUSED -> stringResource(R.string.sound_tv_paused) to Q.TextMuted
+            else -> stringResource(R.string.sound_starting) to Q.Primary
+        }
+        StatusPill(text, color, pulsing = v == SoundCheck.Verdict.STARTING)
+        return
+    }
+    val (title, body, fix) = when (v) {
+        SoundCheck.Verdict.NO_HEADPHONES -> Triple(R.string.sound_no_hp_title, R.string.sound_no_hp_text, R.string.sound_fix_connect)
+        SoundCheck.Verdict.VOLUME_ZERO -> Triple(R.string.sound_volume_title, R.string.sound_volume_text, R.string.sound_fix_volume)
+        SoundCheck.Verdict.WRONG_OUTPUT -> Triple(R.string.sound_wrong_title, R.string.sound_wrong_text, R.string.sound_fix_connect)
+        SoundCheck.Verdict.PLAYER_REFUSED -> Triple(R.string.sound_refused_title, R.string.yt_headphones_problem, null)
+        else -> Triple(R.string.sound_silent_title, R.string.sound_silent_text, R.string.sound_fix_restart)
+    }
+    QCard(Modifier.testTag("sound_check"), highlighted = true) {
+        Text("⚠  " + stringResource(title), style = MaterialTheme.typography.titleMedium, color = Q.Primary)
+        Hint(stringResource(body))
+        if (fix != null) GoldButton(stringResource(fix), { onFix(v) }, Modifier.fillMaxWidth(), height = 48.dp)
+    }
+}
+
+/** "Pair other headphones": on this phone (Bluetooth), or on a friend's phone (TapIn: QR or NFC tap). */
+@Composable
+private fun PairChoiceDialog(onThisPhone: () -> Unit, onFriend: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Q.Card,
+        title = { Text(stringResource(R.string.pair_choice_title), color = Q.Text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                GoldButton(stringResource(R.string.pair_choice_this_phone), onThisPhone, Modifier.fillMaxWidth().testTag("pair_this_phone"), height = 56.dp)
+                Hint(stringResource(R.string.pair_choice_this_phone_hint))
+                GoldButton(stringResource(R.string.pair_choice_friend), onFriend, Modifier.fillMaxWidth().testTag("pair_friend"), height = 56.dp)
+                Hint(stringResource(R.string.pair_choice_friend_hint))
+            }
+        },
+        confirmButton = { GhostButton(stringResource(R.string.cancel), onDismiss, height = 48.dp) },
+    )
 }
 
 /** "Share by NFC": the guest holds their phone to this one. TheatreSync answers taps only while this is open. */
