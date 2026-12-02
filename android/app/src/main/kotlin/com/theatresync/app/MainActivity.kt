@@ -52,7 +52,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -1217,7 +1222,11 @@ private fun RoundIconButton(glyph: String, description: String, onClick: () -> U
 @Composable
 private fun Screen(content: @Composable () -> Unit) {
     // Tablets / landscape: keep a comfortable reading width, centred.
-    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+    // Room for the status/navigation bars and camera cutout always; room for the keyboard only where Android reports
+    // it reliably (11+). On Android 10 a closed keyboard could leave its space reserved, so the app filled only the
+    // top half of the screen (owner's Galaxy S9+, 2026-12-02). Pages scroll, so nothing is lost there.
+    val insets = if (Build.VERSION.SDK_INT >= 30) WindowInsets.safeDrawing else WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    Box(Modifier.fillMaxSize().windowInsetsPadding(insets), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
