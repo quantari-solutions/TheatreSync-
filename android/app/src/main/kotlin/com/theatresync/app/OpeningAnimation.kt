@@ -222,5 +222,9 @@ private fun Modifier.rise(p: Float) = graphicsLayer { alpha = p; translationY = 
 
 /** Instrumented tests drive the app directly; the opening would only get in their way. */
 internal val runningUnderTest: Boolean by lazy {
-    runCatching { Class.forName("androidx.test.platform.app.InstrumentationRegistry") }.isSuccess
+    // Really being driven by a test right now (an instrumentation is attached), not merely test code being
+    // present: the registry throws when nothing is driving the app.
+    runCatching {
+        Class.forName("androidx.test.platform.app.InstrumentationRegistry").getMethod("getInstrumentation").invoke(null) != null
+    }.getOrDefault(false)
 }

@@ -250,7 +250,8 @@ class MainActivity : ComponentActivity() {
         // that was running in the background (it has saved state), nor from the notification or a share.
         // Coming back to it while it's running never shows it (onStart does nothing here).
         val coldStart = !screenBuiltInThisProcess.also { screenBuiltInThisProcess = true }
-        if (openingGate.created(fromNotificationOrShare(intent), restoredFromBackground = savedInstanceState != null, coldStart = coldStart) && !runningUnderTest) openingRequest.intValue++
+        justCreated = true
+        if (openingGate.created(fromNotificationOrShare(intent), restoredFromBackground = savedInstanceState != null, coldStart = coldStart, sinceOnScreenMs = sinceOnScreenMs()) && !runningUnderTest) openingRequest.intValue++
         handleShare(intent)
         if (intent?.getStringExtra(EXTRA_OPEN) == OPEN_REMOTE) openRemote.intValue++
         mirroringLabel = getString(R.string.screen_mirroring)
@@ -753,8 +754,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** When TheatreSync was last on screen (kept across restarts), for the opening's "long time away" rule. */
+    private fun sinceOnScreenMs(): Long? =
+        getSharedPreferences("theatresync", MODE_PRIVATE).getLong("lastOnScreenMs", 0L).takeIf { it > 0 }?.let { System.currentTimeMillis() - it }
+    private var justCreated = false
+
     override fun onStart() {
         super.onStart()
+        // Back after a long time away (still running in the background): the opening plays again.
+        if (!justCreated && !runningUnderTest && openingGate.started(sinceOnScreenMs())) openingRequest.intValue++
+        justCreated = false
         // Keep running in the background for as long as needed (owner). Started now, while on screen,
         // because Android doesn't allow it from the background.
         if (!runningUnderTest) HostService.start(this, movie = false)
@@ -772,6 +781,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        getSharedPreferences("theatresync", MODE_PRIVATE).edit().putLong("lastOnScreenMs", System.currentTimeMillis()).apply()
         // Left for other apps (screen still on) — not the phone going idle, a rotation or picture-in-picture.
         session.stopTvSearch()
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
