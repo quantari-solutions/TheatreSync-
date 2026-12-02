@@ -281,6 +281,10 @@
     <string name="sound_test_source_youtube">Checked live: the YouTube video\'s sound, exactly as it plays now.</string>
     <string name="sound_test_source_beep">Nothing is playing yet, so this played a short beep the same way the movie sound will. Start the movie or YouTube for a live check.</string>
     <string name="sound_test_silent">No sound is coming from it right now. Is it paused, or is the phone player still loading?</string>
+    <string name="auto_divert">Sound follows your headphones</string>
+    <string name="auto_divert_short">Headphones you\'ve used before take over the sound by themselves</string>
+    <string name="auto_divert_text">Connect headphones you\'ve used with TheatreSync before while a movie from this phone or YouTube on a TV is playing, and the sound moves into them by itself, in step. For YouTube, the TV only goes quiet once the headphones are playing, so there\'s no gap. Keep TheatreSync open for YouTube.</string>
+    <string name="auto_divert_youtube">%1$s connected: YouTube\'s sound is moving into them</string>
     <string name="sound_ok">✓ Sound is playing in your headphones</string>
     <string name="sound_starting">Starting the sound in your headphones…</string>
     <string name="sound_tv_paused">Paused on the TV: the headphones are quiet too</string>

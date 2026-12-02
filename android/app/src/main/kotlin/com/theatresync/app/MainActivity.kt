@@ -533,6 +533,7 @@ class MainActivity : ComponentActivity() {
                                     onMultiAudio = session::setMultiAudio,
                                     onAdSkipper = session::setAdSkipper,
                                     onRemoteCast = session::setRemoteCast,
+                                    onAutoDivert = session::setAutoDivert,
                                     onBack = { page = Page.SETTINGS },
                                 )
                                 "multiaudio" -> MultiAudioScreen(
@@ -3182,9 +3183,22 @@ internal fun qrBitmap(text: String, size: Int): androidx.compose.ui.graphics.Ima
 
 /** Settings → Experimental: features that are fun but optional. */
 @Composable
-internal fun ExperimentalScreen(ui: MovieSession.Ui, onSignatureIntro: (Boolean) -> Unit, onBack: () -> Unit, onMultiAudio: (Boolean) -> Unit = {}, onAdSkipper: (Boolean) -> Unit = {}, onScreensaver: (Boolean) -> Unit = {}, onRemoteCast: (Boolean) -> Unit = {}) = Screen {
+internal fun ExperimentalScreen(ui: MovieSession.Ui, onSignatureIntro: (Boolean) -> Unit, onBack: () -> Unit, onMultiAudio: (Boolean) -> Unit = {}, onAdSkipper: (Boolean) -> Unit = {}, onScreensaver: (Boolean) -> Unit = {}, onRemoteCast: (Boolean) -> Unit = {}, onAutoDivert: (Boolean) -> Unit = {}) = Screen {
     TopBar(stringResource(R.string.experimental), onBack)
     BackgroundLimitCard()
+    QCard(highlighted = ui.autoDivert) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(stringResource(R.string.auto_divert), style = MaterialTheme.typography.titleLarge, color = Q.Text)
+                Hint(stringResource(R.string.auto_divert_short))
+            }
+            Switch(
+                checked = ui.autoDivert, onCheckedChange = onAutoDivert, modifier = Modifier.testTag("auto_divert"),
+                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Q.Primary),
+            )
+        }
+        Hint(stringResource(R.string.auto_divert_text))
+    }
     QCard(highlighted = ui.remoteCast) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
