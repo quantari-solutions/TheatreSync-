@@ -15,4 +15,10 @@ class OpeningGateTest {
         assertFalse(g.created(fromNotificationOrShare = false, restoredFromBackground = true))
 
     @Test fun notFromTheNotificationOrAShare() = assertFalse(g.created(fromNotificationOrShare = true, restoredFromBackground = false))
+
+    @Test fun playsWhenSamsungClosedTheAppInTheBackground() =
+        assertTrue(g.created(fromNotificationOrShare = false, restoredFromBackground = true, coldStart = true))
+
+    @Test fun notFromTheNotificationEvenAfterAColdStart() =
+        assertFalse(g.created(fromNotificationOrShare = true, restoredFromBackground = true, coldStart = true))
 }

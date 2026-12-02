@@ -7,9 +7,14 @@ package com.theatresync.app
  * background: never. (It always plays in full when shown, whatever the phone's animation setting.)
  */
 class OpeningGate {
-    /** The screen was built. True if the opening should play. */
-    fun created(fromNotificationOrShare: Boolean, restoredFromBackground: Boolean): Boolean =
-        !fromNotificationOrShare && !restoredFromBackground
+    /**
+     * The screen was built. True if the opening should play. [coldStart]: the whole app had stopped and is starting
+     * up again. Samsung phones close apps in the background to save memory; opening TheatreSync after that rebuilds
+     * its last screen (so it looks "restored"), but for the owner the app was closed, so the opening plays (owner,
+     * 2026-12-02: "the intro isn't coming on my Samsung").
+     */
+    fun created(fromNotificationOrShare: Boolean, restoredFromBackground: Boolean, coldStart: Boolean = false): Boolean =
+        !fromNotificationOrShare && (!restoredFromBackground || coldStart)
 
     /** The app came back into view: never the opening. */
     fun started(): Boolean = false

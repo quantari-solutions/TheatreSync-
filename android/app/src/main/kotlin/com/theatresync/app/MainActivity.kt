@@ -122,6 +122,9 @@ import kotlin.math.abs
 
 enum class Page { HOME, HEADPHONES, NOW_CASTING, YOUTUBE, MIRROR, SETTINGS, CRASHES, GITHUB, REMOTE, MOVIE, HEADPHONE_SETTINGS, EXPERIMENTAL, MULTI_AUDIO, REMOTE_CAST, YT_BROWSE }
 
+/** False until this app process first builds its screen; true after that, until Android ends the process. */
+private var screenBuiltInThisProcess = false
+
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
     private val app: TheatreSyncApplication get() = application as TheatreSyncApplication
@@ -246,7 +249,8 @@ class MainActivity : ComponentActivity() {
         // The opening plays only when TheatreSync starts fresh: not when Android rebuilds the screen of an app
         // that was running in the background (it has saved state), nor from the notification or a share.
         // Coming back to it while it's running never shows it (onStart does nothing here).
-        if (openingGate.created(fromNotificationOrShare(intent), restoredFromBackground = savedInstanceState != null) && !runningUnderTest) openingRequest.intValue++
+        val coldStart = !screenBuiltInThisProcess.also { screenBuiltInThisProcess = true }
+        if (openingGate.created(fromNotificationOrShare(intent), restoredFromBackground = savedInstanceState != null, coldStart = coldStart) && !runningUnderTest) openingRequest.intValue++
         handleShare(intent)
         if (intent?.getStringExtra(EXTRA_OPEN) == OPEN_REMOTE) openRemote.intValue++
         mirroringLabel = getString(R.string.screen_mirroring)
