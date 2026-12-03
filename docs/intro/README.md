@@ -5,7 +5,19 @@
 so text is rendered at the phone's own resolution and laid out for a tall screen. The logo is
 `res/drawable-nodpi/quantari_wordmark.webp`: `card_wordmark.png` rebuilt at 2× (1904×930) by `upscale_wordmark.py` (letters re-drawn crisp, swooshes enlarged smoothly; run it, then downsample the 3× result to 1904×930), so the logo stays sharp on any phone or tablet. Screenshot tests: `opening1`, `opening_largeFont`, `opening_tablet`.
 
-**TV (intro and screensaver):** `android/app/src/main/res/raw/signature_card_live.webp`, an **animated picture that
+**TV, live (intro before YouTube and mirroring, from 0.7.11):** [`live.html`](live.html), a web page the TV draws
+itself with its graphics chip, so it's a true 60 fps with the full glow and no player bar. The phone serves it
+(`/live/intro.html` + `intro_logo.png`, `intro_text.png`, `intro_bloom.png`; copies in `res/raw/live_intro.html`
+and `intro_*.png`) and TheatreSync opens it on the Chromecast through **DashCast**, a free public Chromecast app for
+web pages (app 84912283, namespace `urn:x-cast:com.madmod.dashcast`, the one pychromecast/catt use: no Cast
+developer registration). Only position (transform) and transparency (opacity) change each frame; the words, logo
+and title glow are pre-rendered from `loop.html` at 1920×1080 in Inter (`text.png` crop at 556,554; title glow =
+solid-gold title blurred 26 px, crop at 496,556). Flame streaks: a warm glint from each flame's outer edge in towards
+its tip, every 6 s (owner, 2026-12-03). If the TV can't open DashCast, the animated picture below is shown instead.
+The movie intro and the screensaver still use the picture (switching the TV to DashCast would end TheatreSync's own
+connection to the Chromecast, which the movie and screensaver need).
+
+**TV, picture (movie intro, screensaver, and fallback):** `android/app/src/main/res/raw/signature_card_live.webp`, an **animated picture that
 loops forever** (960×540, exactly 60 fps, 24 s, ~6 MB), rendered from `loop.html`: the words stay still while the glow
 breathes and drifts, a shine sweeps the Quantari swooshes, a light runs along the line and gentle bonfire embers rise, flicker and fade. Every
 motion repeats exactly every 24 s, so the loop has no visible join. The Chromecast shows pictures full-screen with no
@@ -19,7 +31,7 @@ History: 0.5.8 video (progress bar and time), 0.5.9 animated WebP starting on bl
 
 Re-make: render 1440 frames of `loop.html?render` (Playwright, 1920×1080 viewport at deviceScaleFactor 0.5 so
 each screenshot is 960×540: `window.setTime(i / 60)`), save with Pillow: `save_all=True, duration=[17,17,16]×480
-(exactly 60 fps), loop=0, quality=62, method=4, kmin=29, kmax=30, allow_mixed=False`. Why 960×540 and not every
+(exactly 60 fps), loop=0, quality=80 (62 until 0.7.10 made the glow blocky), method=4, kmin=29, kmax=30, allow_mixed=False`. Why 960×540 and not every
 frame a key frame: the Chromecast decodes animated pictures in software; the old 1280×720 all-key-frame file
 (8.7 MB) managed ~20 fps with a pause at each loop (owner, 0.7.4). About half the work per frame now; 110
 embers with lives of 24, 12 or 8 s and random height/sway/size/flicker look random over the 24 s loop.

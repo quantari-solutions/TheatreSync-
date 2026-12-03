@@ -883,9 +883,16 @@ class MovieSession(private val app: Application) {
             helloProvider = { Payload.Hello(Build.MODEL.take(64).ifBlank { "Android" }, Platform.ANDROID, Role.HOST, BuildConfig.VERSION_NAME, listOf(1)) },
         )
         srv.intro = signatureCard()
+        srv.files = liveCardFiles()
         try {
             val port = srv.start()
-            CastIntro({ TvWatchers.openTls(tv.address, tv.port) }).play("http://$ip:$port/intro", imageMs = INTRO_MS)
+            val intro = CastIntro({ TvWatchers.openTls(tv.address, tv.port) })
+            // First choice: the live card, drawn by the TV itself (smooth 60 fps, full glow). The next step (YouTube
+            // or mirroring) takes over the TV anyway. If the TV can't open it, the animated picture as before.
+            val live = runCatching { intro.showPage("http://$ip:$port/live/intro.html?mode=intro", showMs = LIVE_INTRO_MS) }
+                .onFailure { CrashReporter.handled(app, "live signature intro (falling back to the picture)", it as? Exception ?: Exception(it)) }
+                .getOrDefault(false)
+            if (!live) intro.play("http://$ip:$port/intro", imageMs = INTRO_MS)
         } catch (e: Exception) {
             CrashReporter.handled(app, "signature intro before cast", e) // never block the cast itself
         } finally {
@@ -1165,6 +1172,14 @@ class MovieSession(private val app: Application) {
      * doesn't animate pictures still shows the card. Made from docs/intro/loop.html.
      */
     private fun signatureCard() = RawResourceSource(app, R.raw.signature_card_live, "TheatreSync", "image/webp")
+
+    /** The live Signature card (docs/intro/live.html) and its pre-rendered pictures, served to the TV by the phone. */
+    private fun liveCardFiles(): Map<String, com.theatresync.core.MediaSource> = mapOf(
+        "/live/intro.html" to RawResourceSource(app, R.raw.live_intro, "TheatreSync", "text/html; charset=utf-8"),
+        "/live/intro_logo.png" to RawResourceSource(app, R.raw.intro_logo, "logo", "image/png"),
+        "/live/intro_text.png" to RawResourceSource(app, R.raw.intro_text, "title", "image/png"),
+        "/live/intro_bloom.png" to RawResourceSource(app, R.raw.intro_bloom, "glow", "image/png"),
+    )
 
     /** A picture for the TV: full-screen, no controls, no title, no progress bar. */
     private fun signatureCardInfo(url: String) = MediaInfo.Builder(url).setContentUrl(url)
@@ -2255,6 +2270,8 @@ class MovieSession(private val app: Application) {
         private const val TV_START_TIMEOUT_MS = 20_000L
         /** How long the Signature title card stays on the TV before the movie / YouTube / mirroring. */
         private const val INTRO_MS = 4_500L
+        /** The live card before YouTube / mirroring: about 1 s for the TV to open the page, then the 6.6 s card. */
+        private const val LIVE_INTRO_MS = 7_600L
         private const val SUBTITLE_TRACK = 1L
         private const val KEY_WE_MUTED = "weMutedTv"
     }

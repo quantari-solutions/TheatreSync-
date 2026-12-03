@@ -60,8 +60,57 @@ class CastIntro(private val connect: () -> Socket) {
         }
     }
 
+    /**
+     * The Signature card as a live web page on the TV, drawn by the Chromecast's own graphics chip (smooth 60 fps,
+     * full glow, no player bar). Opened through DashCast, a free public Chromecast app for showing web pages
+     * (app 84912283, the one pychromecast and catt use), so no Cast developer registration is needed. "force"
+     * makes DashCast open the page itself rather than in a frame, so an http page from the phone loads.
+     * Keeps it up for [showMs] after handing over the page, then returns. Throws if the TV can't open DashCast
+     * within [launchTimeoutMs] (the caller then shows the picture instead).
+     */
+    fun showPage(url: String, showMs: Long, launchTimeoutMs: Long = 8_000): Boolean {
+        connect().use { s ->
+            s.soTimeout = 500
+            val out = s.getOutputStream()
+            val input = s.getInputStream()
+            fun send(dest: String, ns: String, payload: String) = CastMessage.write(out, CastMessage(SENDER, dest, ns, payload))
+            send("receiver-0", CastMessage.NS_CONNECTION, """{"type":"CONNECT"}""")
+            send("receiver-0", CastMessage.NS_RECEIVER, """{"type":"LAUNCH","appId":"$APP_DASHCAST","requestId":1}""")
+            val launchDeadline = System.currentTimeMillis() + launchTimeoutMs
+            var shownAt = 0L
+            while (true) {
+                val now = System.currentTimeMillis()
+                if (shownAt > 0 && now - shownAt >= showMs) return true
+                if (shownAt == 0L && now > launchDeadline) throw IOException("TV didn't open the web-page app (DashCast)")
+                val m = try { CastMessage.read(input) } catch (_: SocketTimeoutException) { continue }
+                val payload = m.payloadUtf8
+                when {
+                    m.namespace == CastMessage.NS_HEARTBEAT && CastStatus.type(payload) == "PING" ->
+                        send(m.sourceId, CastMessage.NS_HEARTBEAT, """{"type":"PONG"}""")
+                    m.namespace == CastMessage.NS_RECEIVER && CastStatus.type(payload) == "LAUNCH_ERROR" ->
+                        throw IOException("TV refused the web-page app (DashCast): $payload")
+                    m.namespace == CastMessage.NS_RECEIVER && shownAt == 0L -> {
+                        val app = CastStatus.parseReceiver(payload)
+                        if (app?.appId == APP_DASHCAST && app.transportId != null) {
+                            send(app.transportId, CastMessage.NS_CONNECTION, """{"type":"CONNECT"}""")
+                            send(app.transportId, NS_DASHCAST, dashCastLoad(url))
+                            shownAt = System.currentTimeMillis()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     companion object {
         private const val SENDER = "sender-ts-intro"
+        /** DashCast: a free, public Chromecast app that shows a web page (pychromecast's APP_DASHCAST). */
+        const val APP_DASHCAST = "84912283"
+        const val NS_DASHCAST = "urn:x-cast:com.madmod.dashcast"
+
+        /** DashCast's "show this page" message: opened by itself ("force"), no reloading. */
+        fun dashCastLoad(url: String): String =
+            """{"url":${kotlinx.serialization.json.JsonPrimitive(url)},"force":true,"reload":false,"reload_time":0}"""
 
         /**
          * [image]: the Signature title card as an animated picture (WebP, endless loop). The TV shows pictures full-screen with no

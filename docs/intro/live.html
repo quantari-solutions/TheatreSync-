@@ -1,0 +1,98 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TheatreSync</title>
+<style>
+/* The Signature card, live on the TV (opened through DashCast, a free public web-page app for Chromecast).
+   Drawn by the TV's own graphics chip, not decoded as a picture: every moving part only changes its position
+   (transform) or transparency (opacity), which the Chromecast animates at 60 fps. The words, logo and title glow
+   are pre-rendered at 1920×1080 (Inter), so they look the same as on the phone.
+   ?mode=intro: rises from black, plays one card (~6.6 s) and fades back to black. Default: endless loop. */
+html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;background:#000}
+.l{position:absolute;will-change:transform,opacity}
+#glow{left:-240px;top:-200px;width:2400px;height:1480px;background:radial-gradient(ellipse 50% 44% at 50% 50%,rgba(232,184,74,.30),rgba(232,184,74,.12) 45%,transparent 75%)}
+#halo{left:200px;top:440px;width:1520px;height:560px;background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(232,184,74,.18),rgba(232,184,74,.07) 45%,transparent 75%)}
+#logo{left:700px;top:259px;width:520px;height:254px}
+#flare{left:700px;top:259px;width:520px;height:254px;-webkit-mask-image:url(intro_logo.png);-webkit-mask-size:100% 100%;mask-image:url(intro_logo.png);mask-size:100% 100%;overflow:hidden;mix-blend-mode:screen}
+.streak{position:absolute;left:0;top:0;width:150px;height:44px;margin:-22px 0 0 -75px;border-radius:50%;
+  background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(255,250,225,1),rgba(255,214,120,.75) 35%,rgba(232,184,74,.25) 65%,transparent 100%);will-change:transform,opacity;opacity:0}
+#bloom{left:496px;top:556px}
+#text{left:556px;top:554px}
+#line{left:640px;top:760px;width:640px;height:2px;overflow:visible}
+#runner{position:absolute;top:-3px;left:0;width:140px;height:8px;border-radius:4px;background:radial-gradient(ellipse closest-side,rgba(255,240,200,.95),rgba(232,184,74,.35) 60%,transparent);will-change:transform,opacity;opacity:0}
+#fx{left:0;top:0;width:1920px;height:1080px}
+#veil{left:0;top:0;width:1920px;height:1080px;background:#000;opacity:1}
+</style></head><body>
+<div id="stage">
+  <div class="l" id="glow"></div><div class="l" id="halo"></div>
+  <canvas class="l" id="fx" width="1920" height="1080"></canvas>
+  <img class="l" id="logo" src="intro_logo.png" alt="">
+  <div class="l" id="flare"><div class="streak" id="s1"></div><div class="streak" id="s2"></div></div>
+  <img class="l" id="bloom" src="intro_bloom.png" alt="">
+  <img class="l" id="text" src="intro_text.png" alt="">
+  <div class="l" id="line"><i id="runner"></i></div>
+  <div class="l" id="veil"></div>
+</div>
+<script>
+const P = 24, TAU = Math.PI * 2;
+const intro = location.search.includes('mode=intro');
+const stage = document.getElementById('stage');
+function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${(innerHeight - 1080 * k) / 2}px) scale(${k})`; }
+addEventListener('resize', fit); fit();
+let seed = 20261122;
+const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+const ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+const gentle = x => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, x)));
+const $ = id => document.getElementById(id);
+const glow = $('glow'), halo = $('halo'), bloom = $('bloom'), runner = $('runner'), veil = $('veil'), s1 = $('s1'), s2 = $('s2');
+// Flame streaks, in the logo's own 520×254 box: from each flame's outer edge in towards its tip (owner, 2026-12-03).
+// Top-left flame: left edge → tip. Bottom-right flame: right edge → tip.
+const F1 = [[-10, 34], [38, 38], [96, 44]], F2 = [[530, 142], [420, 156], [290, 166]];
+function along(pts, u) { const n = pts.length - 1, k = Math.min(n - 1, Math.floor(u * n)), f = u * n - k;
+  const a = pts[k], b = pts[k + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[1] - a[1], b[0] - a[0])]; }
+function streak(el, pts, u, scale) {
+  if (u < 0 || u > 1) { el.style.opacity = 0; return; }
+  const [x, y, ang] = along(pts, gentle(u));
+  el.style.opacity = Math.sin(Math.PI * u).toFixed(3);
+  el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${ang.toFixed(3)}rad) scale(${scale},1)`;
+}
+// Embers: one sprite (a small bright core with a soft warm glow) drawn many times: cheap for the TV.
+const spr = document.createElement('canvas'); spr.width = spr.height = 64;
+{ const c = spr.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,246,214,1)'); g.addColorStop(.09, 'rgba(255,222,150,1)'); g.addColorStop(.16, 'rgba(255,170,70,.55)');
+  g.addColorStop(.4, 'rgba(255,140,40,.16)'); g.addColorStop(1, 'rgba(255,120,30,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64); }
+const N = 110, embers = [];
+for (let i = 0; i < N; i++) embers.push({ x: 60 + rnd() * 1800, life: P / ri(1, 3), ph: rnd(), rise: 380 + rnd() * 820, start: 1060 + rnd() * 160,
+  sway: 10 + rnd() * 60, sm: ri(1, 3), sp: rnd() * TAU, r: 1.6 + rnd() * 3.2, fk: ri(3, 12), fp: rnd() * TAU });
+const fx = $('fx').getContext('2d');
+function frame(t) {
+  const w = TAU * t / P;
+  const breath = 0.5 + 0.5 * Math.sin(w * 4 - 1.2), hb = 0.5 + 0.5 * Math.sin(w * 4 + 1.4);
+  glow.style.opacity = (0.55 + 0.45 * breath).toFixed(3);
+  glow.style.transform = `translate(${(77 * Math.sin(w * 2)).toFixed(1)}px,${(27 * Math.sin(w * 4 + .7)).toFixed(1)}px) scale(${(0.97 + 0.06 * breath).toFixed(3)})`;
+  halo.style.opacity = (0.45 + 0.55 * hb).toFixed(3);
+  halo.style.transform = `translateX(${(48 * Math.sin(w * 2 + 2)).toFixed(1)}px)`;
+  bloom.style.opacity = (0.45 + 0.55 * breath).toFixed(3);
+  // Streaks every 6 s, both flames together (2.4 s, unhurried).
+  const m = t % 6; streak(s1, F1, m / 2.4, 1); streak(s2, F2, (m - 0.25) / 2.4, 1.4);
+  // A light glides along the line under the title, between the streaks.
+  const lm = (t + 3) % 6, lp = lm < 2.8 ? gentle(lm / 2.8) : -1;
+  runner.style.opacity = lp < 0 ? 0 : Math.sin(Math.PI * lp).toFixed(3);
+  runner.style.transform = `translateX(${(-70 + 640 * Math.max(0, lp)).toFixed(1)}px)`;
+  fx.clearRect(0, 0, 1920, 1080);
+  for (const e of embers) {
+    const u = ((t / e.life) + e.ph) % 1, a = Math.pow(Math.sin(Math.PI * u), 1.4) * (0.72 + 0.28 * Math.sin(w * e.fk + e.fp));
+    if (a < 0.01) continue;
+    const s = e.r * 5.5 * (1 - 0.35 * u), x = e.x + e.sway * Math.sin(TAU * (u * e.sm) + e.sp) + 30 * u * Math.sin(e.sp), y = e.start - e.rise * u;
+    fx.globalAlpha = a; fx.drawImage(spr, x - s, y - s, s * 2, s * 2);
+  }
+  fx.globalAlpha = 1;
+  // Rise from black / fade back to black (intro), or rise once then stay (loop).
+  const vin = 1 - gentle(t / 1.2), vout = intro ? gentle((t - 5.6) / 1.0) : 0;
+  veil.style.opacity = Math.max(vin, vout).toFixed(3);
+}
+const imgs = [...document.images];
+const go = () => { const t0 = performance.now(); const loop = now => { frame((now - t0) / 1000); requestAnimationFrame(loop); }; requestAnimationFrame(loop); };
+Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))).then(go);
+</script>
+</body></html>

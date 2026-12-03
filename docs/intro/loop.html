@@ -11,7 +11,9 @@ html,body{margin:0;width:1920px;height:1080px;background:#000;overflow:hidden;fo
 .inner{position:absolute;left:40px;top:0;width:520px;height:254px}
 .inner img{position:absolute;inset:0;width:100%;height:100%}
 .sheen{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:url(card_wordmark_soft.png);-webkit-mask-size:100% 100%}
-.sheen span{position:absolute;top:-50%;left:0;width:55%;height:200%;background:linear-gradient(100deg,transparent 30%,rgba(255,248,214,.9) 50%,transparent 70%);filter:blur(2px);transform:skewX(-14deg) translateX(-220%)}
+.sheen{mix-blend-mode:screen}
+.streak{position:absolute;left:0;top:0;width:150px;height:44px;margin:-22px 0 0 -75px;border-radius:50%;opacity:0;
+  background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(255,250,225,1),rgba(255,214,120,.75) 35%,rgba(232,184,74,.25) 65%,transparent 100%)}
 .eyebrow{margin-top:26px;color:#E8B84A;letter-spacing:.42em;font-size:26px;font-weight:700}
 .title{position:relative;font-size:132px;font-weight:800;letter-spacing:-.02em;background:linear-gradient(90deg,#E8B84A,#FFE7A3 55%,#E8B84A);-webkit-background-clip:text;color:transparent}
 .tag{margin-top:8px;color:#A9A39A;font-size:34px;letter-spacing:.06em}
@@ -21,7 +23,7 @@ html,body{margin:0;width:1920px;height:1080px;background:#000;overflow:hidden;fo
 <div id="glow"></div><div id="halo"></div>
 <canvas id="fx" width="1920" height="1080"></canvas>
 <div class="stack">
-  <div class="mark"><div class="inner"><img src="card_wordmark_soft.png"><div class="sheen"><span id="sheen"></span></div></div></div>
+  <div class="mark"><div class="inner"><img src="card_wordmark_soft.png"><div class="sheen"><div class="streak" id="s1"></div><div class="streak" id="s2"></div></div></div></div>
   <div class="eyebrow">PRESENTED WITH</div>
   <div class="title" id="title">TheatreSync</div>
   <div class="line"><i id="runner"></i></div>
@@ -45,7 +47,19 @@ for (let i = 0; i < N; i++) embers.push({
   sway: 10 + rnd() * 60, sm: ri(1, 3), sp: rnd() * TAU, r: 1.6 + rnd() * 3.2, fk: ri(3, 12), fp: rnd() * TAU, hue: rnd(),
 });
 const glow = document.getElementById('glow'), halo = document.getElementById('halo');
-const title = document.getElementById('title'), sheen = document.getElementById('sheen'), runner = document.getElementById('runner');
+const title = document.getElementById('title'), runner = document.getElementById('runner');
+const s1 = document.getElementById('s1'), s2 = document.getElementById('s2');
+// Flame streaks (owner, 2026-12-03): a warm glint from each flame's outer edge in towards its tip, in the logo's
+// 520×254 box. Top-left flame: left edge → tip; bottom-right flame: right edge → tip. Same as docs/intro/live.html.
+const F1 = [[-10, 34], [38, 38], [96, 44]], F2 = [[530, 142], [420, 156], [290, 166]];
+function along(pts, u) { const n = pts.length - 1, k = Math.min(n - 1, Math.floor(u * n)), f = u * n - k;
+  const a = pts[k], b = pts[k + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, Math.atan2(b[1] - a[1], b[0] - a[0])]; }
+function streak(el, pts, u, scale) {
+  if (u < 0 || u > 1) { el.style.opacity = 0; return; }
+  const [x, y, ang] = along(pts, gentle(u));
+  el.style.opacity = Math.sin(Math.PI * u).toFixed(3);
+  el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${ang.toFixed(3)}rad) scale(${scale},1)`;
+}
 const ctx = document.getElementById('fx').getContext('2d');
 function frame(t) {
   const w = TAU * t / P;
@@ -57,11 +71,8 @@ function frame(t) {
   halo.style.background = `radial-gradient(ellipse 760px 280px at ${50 + 2.5 * Math.sin(w * 2 + 2)}% 62%,rgba(232,184,74,${.08 + .10 * hb}),rgba(232,184,74,${.03 + .04 * hb}) 45%,transparent 75%)`;
   const bloom = 14 + 30 * breath;
   title.style.filter = `drop-shadow(0 0 ${bloom.toFixed(1)}px rgba(232,184,74,${(.45 + .4 * breath).toFixed(2)}))`;
-  // Shine across the Quantari swooshes every 6 s, alternating direction (2.2 s each, unhurried).
-  const m = t % 6, dir = (t % 12) < 6 ? 1 : -1;
-  const s = m < 2.2 ? gentle(m / 2.2) : (m < 4 ? 1 : 0);
-  const x = dir > 0 ? -220 + 540 * s : 320 - 540 * s;
-  sheen.style.transform = `skewX(-14deg) translateX(${x}%)`;
+  // Flame streaks every 6 s, both flames together (2.4 s, unhurried).
+  const m = t % 6; streak(s1, F1, m / 2.4, 1); streak(s2, F2, (m - 0.25) / 2.4, 1.4);
   // A light glides along the line under the title (every 6 s, between the shines).
   const lm = (t + 3) % 6, lp = lm < 2.8 ? gentle(lm / 2.8) : -1;
   runner.style.opacity = lp < 0 ? 0 : Math.sin(Math.PI * lp).toFixed(3);
