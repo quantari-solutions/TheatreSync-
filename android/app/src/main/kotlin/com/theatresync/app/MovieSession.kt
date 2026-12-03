@@ -334,10 +334,7 @@ class MovieSession(private val app: Application) {
         if (!tvPlaying) soundSinceMs = 0L else if (soundSinceMs == 0L) soundSinceMs = now
         val am = app.getSystemService(AudioManager::class.java) ?: return
         val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        val isHeadphones = { type: Int ->
-            type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || AudioOutputs.routeFor(type) == com.theatresync.core.OutputRoute.BLUETOOTH_LE_AUDIO ||
-                AudioOutputs.routeFor(type) == com.theatresync.core.OutputRoute.WIRED
-        }
+        val isHeadphones = { type: Int -> AudioOutputs.isHeadphones(type) }
         // Where this app's own sound is going (Android 13+ says, per player); unknown on older phones.
         val toHeadphones: Boolean? = if (Build.VERSION.SDK_INT >= 33) runCatching {
             am.activePlaybackConfigurations.mapNotNull { it.audioDeviceInfo }.takeIf { it.isNotEmpty() }?.any { isHeadphones(it.type) }
@@ -1974,11 +1971,8 @@ class MovieSession(private val app: Application) {
 
     private fun currentHeadphones(): String? {
         val am = app.getSystemService(AudioManager::class.java) ?: return null
-        val bt = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
-            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || AudioOutputs.routeFor(it.type) == com.theatresync.core.OutputRoute.BLUETOOTH_LE_AUDIO ||
-                AudioOutputs.routeFor(it.type) == com.theatresync.core.OutputRoute.WIRED
-        } ?: return null
-        return bt.productName?.toString()?.takeIf { it.isNotBlank() }
+        val hp = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.isSink && AudioOutputs.isHeadphones(it.type) } ?: return null
+        return headphoneName(hp)
     }
 
     /** Host controls for a TapIn guest; they reach the guest's phone within a second. */
@@ -2342,7 +2336,7 @@ class MovieSession(private val app: Application) {
 
     fun setPreferredOutput(id: Int?) = guard("choose output") {
         preferredOutputId = id
-        id?.let { wanted -> audioManager?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.firstOrNull { it.id == wanted }?.takeIf(::isHeadphone)?.productName?.toString()?.takeIf { it.isNotBlank() }?.let(::rememberHeadphones) }
+        id?.let { wanted -> audioManager?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.firstOrNull { it.id == wanted }?.takeIf(::isHeadphone)?.let { rememberHeadphones(headphoneName(it)) } }
         _ui.update { it.copy(preferredOutputId = id, newDevice = null) }
         player?.setPreferredOutput(id)
     }
@@ -2361,11 +2355,20 @@ class MovieSession(private val app: Application) {
 
     // The BLE types are plain int constants: on older Android they simply never match.
     @android.annotation.SuppressLint("InlinedApi")
-    private fun isHeadphone(d: android.media.AudioDeviceInfo) = d.isSink && d.type in setOf(
-        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
-        android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-        android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
-    )
+    private fun isHeadphone(d: android.media.AudioDeviceInfo) = d.isSink && AudioOutputs.isHeadphones(d.type)
+
+    /**
+     * A name people recognise. Wired headphones and USB-C earphones are often reported under the phone's own model
+     * name (e.g. "motorola edge 40") or none: those show as "Wired headphones".
+     */
+    private fun headphoneName(d: android.media.AudioDeviceInfo): String {
+        val raw = d.productName?.toString()?.trim().orEmpty()
+        return when {
+            AudioOutputs.isWired(d.type) && (raw.isBlank() || raw.equals(Build.MODEL, true) || raw.equals(Build.DEVICE, true)) -> app.getString(R.string.wired_headphones)
+            raw.isBlank() -> app.getString(R.string.headphones)
+            else -> raw
+        }
+    }
 
     private val deviceCallback = object : android.media.AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) = guard("headphones added") {
@@ -2373,7 +2376,7 @@ class MovieSession(private val app: Application) {
             // The first callback lists devices that were already there: not "new".
             if (SystemClock.elapsedRealtime() - deviceWatchStartedAt < 1_500) return@guard
             val d = added.firstOrNull(::isHeadphone) ?: return@guard
-            val name = d.productName?.toString()?.takeIf { it.isNotBlank() } ?: app.getString(R.string.headphones)
+            val name = headphoneName(d)
             val diverted = autoDivertTo(d, name)
             rememberHeadphones(name) // known from now on
             when {

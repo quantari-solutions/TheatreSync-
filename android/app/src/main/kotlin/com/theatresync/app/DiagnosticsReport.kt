@@ -23,8 +23,8 @@ object DiagnosticsReport {
         val canReadNames = bluetoothNamesAllowed(context)
         return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).mapNotNull { d ->
             val kind = when (d.type) {
-                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER -> Kind.BLUETOOTH
-                AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET -> Kind.WIRED
+                in AudioOutputs.BLUETOOTH_TYPES -> Kind.BLUETOOTH
+                in AudioOutputs.WIRED_TYPES -> Kind.WIRED
                 AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> Kind.SPEAKER
                 else -> null
             } ?: return@mapNotNull null

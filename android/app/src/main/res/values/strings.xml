@@ -266,11 +266,11 @@
     <string name="hp_settings">Headphone settings</string>
     <string name="hp_options">Headphone options</string>
     <string name="hp_device">Play the sound on</string>
-    <string name="hp_no_devices">No headphones found. Connect them in Bluetooth first.</string>
-    <string name="hp_connect_other">Pair other headphones</string>
+    <string name="hp_no_devices">No headphones found. Plug in wired ones, or connect Bluetooth ones first.</string>
+    <string name="hp_connect_other">Add headphones</string>
     <string name="fix_title">Fixing it…</string>
     <string name="fix_connecting">Connecting your headphones to what\'s playing on the TV, in step…</string>
-    <string name="fix_no_headphones">No headphones are connected. Pick yours in the list: the test starts again by itself once they\'re connected.</string>
+    <string name="fix_no_headphones">No headphones are connected. Plug in wired ones, or pick Bluetooth ones in the list: the test starts again by itself once they\'re connected.</string>
     <string name="fix_volume">The phone\'s volume was very low: turning it up.</string>
     <string name="fix_route">The sound was going somewhere else: moving it to your headphones.</string>
     <string name="fix_restart">Restarting the headphone sound and locking it to the video again…</string>
@@ -289,7 +289,7 @@
     <string name="sound_starting">Starting the sound in your headphones…</string>
     <string name="sound_tv_paused">Paused on the TV: the headphones are quiet too</string>
     <string name="sound_no_hp_title">No headphones connected</string>
-    <string name="sound_no_hp_text">Turn the headphones on and connect them to this phone.</string>
+    <string name="sound_no_hp_text">Plug in wired headphones or USB-C earphones, or turn on Bluetooth headphones and connect them to this phone.</string>
     <string name="sound_volume_title">The phone\'s volume is at zero</string>
     <string name="sound_volume_text">The TV is playing, but this phone\'s media volume is all the way down.</string>
     <string name="sound_wrong_title">The sound is going to the wrong place</string>
@@ -302,11 +302,11 @@
     <string name="sound_fix_restart">Start the sound again</string>
     <string name="pair_choice_title">Whose headphones?</string>
     <string name="pair_choice_this_phone">🎧  On this phone</string>
-    <string name="pair_choice_this_phone_hint">Connects Bluetooth headphones to this phone.</string>
+    <string name="pair_choice_this_phone_hint">Plug in wired headphones or USB-C earphones, or connect Bluetooth ones to this phone.</string>
     <string name="pair_choice_friend">📱  On a friend\'s phone</string>
     <string name="pair_choice_friend_hint">Shows a QR code; or they tap their phone to this one (NFC). Their headphones play the sound, in step. No app needed.</string>
     <string name="hp_test">Test sound</string>
-    <string name="hp_one_device">Android plays movie sound on one Bluetooth headset at a time. Friends listen with TheatreSync on their own phone.</string>
+    <string name="hp_one_device">Android plays movie sound on one pair of headphones at a time (wired or Bluetooth). Friends listen with TheatreSync on their own phone.</string>
     <string name="hp_sync">Auto sync</string>
     <string name="hp_sync_live">Live: in step within %1$d ms</string>
     <string name="hp_sync_idle">Starts measuring when a movie plays</string>

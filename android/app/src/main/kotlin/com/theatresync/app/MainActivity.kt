@@ -969,8 +969,7 @@ class MainActivity : ComponentActivity() {
 
     private fun headphonesConnected(): Boolean {
         val am = getSystemService(android.media.AudioManager::class.java) ?: return false
-        val r = SoundTest.Result(null, null, "")
-        return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any { r.copy(deviceType = it.type).isHeadphones }
+        return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any { it.isSink && AudioOutputs.isHeadphones(it.type) }
     }
 
     /** Connect headphones, then test (and join the cast) automatically as soon as they're there. */
@@ -1012,7 +1011,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!r.isHeadphones) {
                     step(R.string.fix_route)
-                    val hp = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { d -> r.copy(deviceType = d.type).isHeadphones }
+                    val hp = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { d -> d.isSink && AudioOutputs.isHeadphones(d.type) }
                     runOnUiThread { hp?.let { session.setPreferredOutput(it.id) } }
                     Thread.sleep(1_000)
                     // YouTube's player follows Android's media device: if it still isn't the headphones, let the
