@@ -1,6 +1,7 @@
 package com.theatresync.app
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.aspectRatio
@@ -304,6 +305,17 @@ class ScreenshotTest {
             SoundCheckBanner(SoundCheck.Verdict.NO_HEADPHONES) {}
         }
     }
+    /** The launcher icon (owner, 2026-12-04): background + foreground layers, as Android draws them, masked round and square. */
+    @Test fun appIcon() = shot {
+        androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(24.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(24.dp)) {
+            for (shape in listOf(androidx.compose.foundation.shape.CircleShape, androidx.compose.foundation.shape.RoundedCornerShape(36.dp))) {
+                androidx.compose.foundation.layout.Box(IconMask.of(shape)) {
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_background), null, androidx.compose.ui.Modifier.matchParentSize())
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground), null, androidx.compose.ui.Modifier.matchParentSize())
+                }
+            }
+        }
+    }
     @Test fun crashTimelineEmpty() = shot { CrashReportsScreen(emptyList(), {}, {}, {}) }
 }
 
@@ -351,4 +363,9 @@ class TapInScreenshotTest {
     @Test fun tapInCard() = paparazzi.snapshot {
         QuantariTheme { GridBackground { androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp)) { QCard { TapInCard("http://192.168.1.23:41234/listen", {}, "On an iPhone or iPad on the same Wi-Fi, open TheatreSync and tap Join.") } } } }
     }
+}
+
+/** A 160 dp icon tile clipped to [shape] (launcher masks). */
+private object IconMask {
+    fun of(shape: androidx.compose.ui.graphics.Shape) = androidx.compose.ui.Modifier.size(160.dp).clip(shape)
 }

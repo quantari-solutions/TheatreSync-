@@ -168,8 +168,8 @@ struct HomeView: View {
                         Image(systemName: "tv").foregroundStyle(Q.primary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(tv.name).foregroundStyle(Q.text).lineLimit(1)
-                            Text(cast.selected == tv && cast.isGoogleTV == true ? "Chromecast with Google TV · can be the home hub"
-                                 : (cast.selected == tv && cast.isGoogleTV == false ? "Chromecast · YouTube from away" : "Chromecast"))
+                            // Just what it is: "from away" appears only on TVs reached over the internet (owner, 2026-12-04).
+                            Text(cast.selected == tv && cast.isGoogleTV == true ? "Chromecast with Google TV · can be the home hub" : "Chromecast")
                                 .font(.caption).foregroundStyle(Q.textFaint)
                         }
                         Spacer()

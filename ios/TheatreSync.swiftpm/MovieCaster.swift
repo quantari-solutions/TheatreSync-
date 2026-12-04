@@ -30,8 +30,8 @@ final class MovieCaster: ObservableObject {
         playing = title
         if UserDefaults.standard.object(forKey: "signatureIntro") as? Bool ?? true {
             status = "Signature intro…"
-            cast.showTitleCard()
-            try? await Task.sleep(nanoseconds: 4_500_000_000)
+            cast.showTitleCard(intro: true)
+            try? await Task.sleep(nanoseconds: 7_500_000_000) // the live card: ~1 s to open, 6.6 s to play
         }
         status = "Starting on the TV…"
         cast.playVideo(url: address, contentType: type, title: title)
@@ -104,6 +104,7 @@ struct MoviePage: View {
                     Text(movie.status).font(.footnote).foregroundStyle(Q.textMuted)
                     if let d = movie.driftMs { Text("Headphones vs TV: \(d >= 0 ? "+" : "")\(d) ms").font(.caption.monospacedDigit()).foregroundStyle(Q.textFaint) }
                     Toggle("Sound in my headphones", isOn: $movie.headphonesOn).tint(Q.primary).foregroundStyle(Q.text)
+                    if movie.headphonesOn { SoundRouteBanner() }
                     Button { movie.stop(cast: cast) } label: { Label("Stop the movie", systemImage: "stop.fill").frame(maxWidth: .infinity) }.buttonStyle(GhostButtonStyle())
                 } else if !movie.status.isEmpty {
                     Text(movie.status).font(.footnote).foregroundStyle(Q.primary)

@@ -293,8 +293,8 @@ final class YouTubeCaster: ObservableObject {
                 // Signature intro: the living title card first (also wakes the projector and receiver).
                 if UserDefaults.standard.object(forKey: "signatureIntro") as? Bool ?? true, cast.activity?.appId != CastStatus.appYouTube {
                     step("Signature intro…")
-                    cast.showTitleCard()
-                    try? await Task.sleep(nanoseconds: 4_500_000_000)
+                    cast.showTitleCard(intro: true)
+                    try? await Task.sleep(nanoseconds: 7_500_000_000) // the live card: ~1 s to open, 6.6 s to play
                 }
                 step("Opening YouTube on the TV…")
                 guard let s = await cast.youTubeScreenId() else { throw Problem("YouTube on the Chromecast didn't answer. Try again in a moment.") }

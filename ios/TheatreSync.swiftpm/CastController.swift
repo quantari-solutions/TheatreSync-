@@ -36,6 +36,12 @@ final class CastController: ObservableObject {
     private var poll: Timer?
     /// What to LOAD once Google's player is open on the TV (title card picture or a movie).
     private var pendingLoad: ((Int) -> String)?
+    /// The live card's address to hand DashCast once it's open on the TV.
+    private var pendingPage: String?
+    /// DashCast: a free, public Chromecast app that shows a web page (the one pychromecast and catt use), so the
+    /// live Signature card needs no Cast developer registration. Same as Android's CastIntro.
+    static let appDashCast = "84912283"
+    static let nsDashCast = "urn:x-cast:com.madmod.dashcast"
     private let sender = "sender-ts-ios"
 
     // MARK: - Finding TVs
@@ -150,6 +156,12 @@ final class CastController: ObservableObject {
                     a.currentTimeSec = old.currentTimeSec; a.durationSec = old.durationSec; a.mediaSessionId = old.mediaSessionId; a.contentId = old.contentId
                 }
                 activity = a
+                if a.appId == Self.appDashCast, let t = a.transportId, let page = pendingPage {
+                    pendingPage = nil
+                    send(CastMessage.nsConnection, to: t, "{\"type\":\"CONNECT\"}")
+                    // "force": DashCast opens the page itself (not in a frame), so an http page from this phone loads.
+                    send(Self.nsDashCast, to: t, "{\"url\":\"\(page)\",\"force\":true,\"reload\":false,\"reload_time\":0}")
+                }
                 if a.appId == CastStatus.appDefaultMediaReceiver, let t = a.transportId, let load = pendingLoad {
                     pendingLoad = nil
                     send(CastMessage.nsConnection, to: t, "{\"type\":\"CONNECT\"}"); transportConnected = t
@@ -200,8 +212,27 @@ final class CastController: ObservableObject {
         activity = nil
     }
 
-    /// Shows the living Signature title card on the TV (also wakes the projector and receiver over HDMI-CEC).
-    func showTitleCard() {
+    /// Shows the Signature title card on the TV (also wakes the projector and receiver over HDMI-CEC). First choice:
+    /// the live card, a web page the TV draws itself through DashCast (smooth 60 fps, full glow, flame streaks); [intro]
+    /// plays it once (~6.6 s) instead of looping. If the TV doesn't open DashCast within 8 s: the animated picture.
+    func showTitleCard(intro: Bool = false) {
+        guard connected else { message = "Couldn't reach the TV over the Wi-Fi."; return }
+        if let page = TitleCardServer.shared.liveURL(intro: intro) {
+            pendingPage = page
+            send(CastMessage.nsReceiver, CastStatus.launch(Self.appDashCast, requestId: nextId()))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refresh() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                guard let self, self.pendingPage == page else { return }
+                self.pendingPage = nil
+                self.showPictureCard()
+            }
+            return
+        }
+        showPictureCard()
+    }
+
+    /// The animated-picture version of the card (fallback when DashCast won't open).
+    private func showPictureCard() {
         guard connected, let url = TitleCardServer.shared.url() else { message = "Couldn't reach the TV over the Wi-Fi."; return }
         load { CastStatus.loadPicture(url: url, requestId: $0) }
     }
@@ -262,7 +293,7 @@ final class CastController: ObservableObject {
     }
 
     /// Our own title card (screensaver) on the TV isn't "something playing".
-    var isShowingTitleCard: Bool { activity?.contentId?.hasSuffix("/card.webp") == true }
+    var isShowingTitleCard: Bool { activity?.appId == Self.appDashCast || activity?.contentId?.hasSuffix("/card.webp") == true }
 }
 
 /// One TLS connection to a Chromecast, reading length-prefixed frames. Chromecasts use a self-signed

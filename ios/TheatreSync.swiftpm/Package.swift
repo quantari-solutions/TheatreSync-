@@ -16,9 +16,9 @@ let package = Package(
             targets: ["AppModule"],
             bundleIdentifier: "com.theatresync.ios",
             teamIdentifier: "",
-            displayVersion: "0.8.4",
-            bundleVersion: "11",
-            appIcon: .placeholder(icon: .tv),
+            displayVersion: "0.8.5",
+            bundleVersion: "12",
+            appIcon: .asset("AppIcon"),
             accentColor: .presetColor(.yellow),
             supportedDeviceFamilies: [
                 .pad,

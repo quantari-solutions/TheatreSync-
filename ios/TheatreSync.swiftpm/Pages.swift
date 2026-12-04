@@ -130,7 +130,8 @@ struct HeadphonesCard: View {
             }.tint(Q.primary)
             if headphones.on {
                 Text(headphones.status).font(.footnote.weight(.semibold)).foregroundStyle(Q.primary)
-                Text("Connect your headphones to this phone in iOS Settings → Bluetooth. Keep the small player on screen: YouTube needs it visible to give the sound.")
+                SoundRouteBanner()
+                Text("Plug in wired headphones or connect Bluetooth ones to this phone. Keep the small player on screen: YouTube needs it visible to give the sound.")
                     .font(.footnote).foregroundStyle(Q.textFaint)
             }
         }
