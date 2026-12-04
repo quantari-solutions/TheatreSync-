@@ -14,8 +14,12 @@ developer registration). Only position (transform) and transparency (opacity) ch
 and title glow are pre-rendered from `loop.html` at 1920×1080 in Inter (`text.png` crop at 556,554; title glow =
 solid-gold title blurred 26 px, crop at 496,556). Flame streaks: a warm glint from each flame's outer edge in towards
 its tip, every 6 s (owner, 2026-12-03). If the TV can't open DashCast, the animated picture below is shown instead.
-The movie intro and the screensaver still use the picture (switching the TV to DashCast would end TheatreSync's own
-connection to the Chromecast, which the movie and screensaver need).
+**Screensaver (from 0.7.12):** also the live page (endless loop), through DashCast. That ends TheatreSync's own Cast
+connection, so `MovieSession` keeps the TV shown as connected (`liveSaver`), hides DashCast from Now casting, and when
+a movie starts it re-selects the TV (`reconnectAfterSaver`) and starts the movie once connected. Disconnect or turning
+the screensaver off closes DashCast on the TV (`CastIntro.stopApp`); anything else taking the TV over ends it. If
+DashCast won't open, the picture is shown as before. The short intro right before a *movie* still uses the picture
+(it's queued in the TV's media player together with the film).
 
 **TV, picture (movie intro, screensaver, and fallback):** `android/app/src/main/res/raw/signature_card_live.webp`, an **animated picture that
 loops forever** (960×540, exactly 60 fps, 24 s, ~6 MB), rendered from `loop.html`: the words stay still while the glow

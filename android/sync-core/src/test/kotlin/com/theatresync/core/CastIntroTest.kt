@@ -62,6 +62,13 @@ class CastIntroTest {
         try { CastIntro { java.net.Socket("127.0.0.1", server.localPort) }.showPage("http://x/", showMs = 100, launchTimeoutMs = 600) } finally { server.close() }
     }
 
+    @Test fun findsTheRunningDashCastSessionToStopIt() {
+        val st = """{"type":"RECEIVER_STATUS","status":{"applications":[{"appId":"${CastIntro.APP_DASHCAST}","sessionId":"abc-1","transportId":"web-3"}]}}"""
+        assertEquals("abc-1", CastIntro.runningSessionOf(st, CastIntro.APP_DASHCAST))
+        assertNull(CastIntro.runningSessionOf(st, "CC1AD845"))
+        assertNull(CastIntro.runningSessionOf("""{"type":"RECEIVER_STATUS","status":{"volume":{"level":1}}}""", CastIntro.APP_DASHCAST))
+    }
+
     @Test fun readsPlayerState() {
         assertEquals("PLAYING", CastIntro.playerState("""{"type":"MEDIA_STATUS","status":[{"playerState":"PLAYING","currentTime":1.2}]}"""))
         assertEquals("IDLE", CastIntro.playerState("""{"type":"MEDIA_STATUS","status":[{"playerState":"IDLE","idleReason":"FINISHED"}]}"""))
