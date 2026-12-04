@@ -68,6 +68,9 @@ class MediaServer(
     /** Optional intro clip played on the TV before the movie (Settings → Experimental). */
     @Volatile var intro: MediaSource? = null
 
+    /** Extra files by path (e.g. "/live/intro.html" and its pictures): the live Signature card the TV opens itself. */
+    @Volatile var files: Map<String, MediaSource> = emptyMap()
+
     /** Endless screensaver stream for the TV, or null. */
     @Volatile var live: LiveStream? = null
 
@@ -198,6 +201,8 @@ class MediaServer(
                     }
                     path == "/intro" && (method == "GET" || method == "HEAD") ->
                         serveMedia(out, headers["range"], head = method == "HEAD", source = intro)
+                    path in files && (method == "GET" || method == "HEAD") ->
+                        serveMedia(out, headers["range"], head = method == "HEAD", source = files[path])
                     path == "/audio" && (method == "GET" || method == "HEAD") ->
                         serveMedia(out, headers["range"], head = method == "HEAD", source = audioSource())
                     method == "OPTIONS" -> writeHead(out, 204, "No Content", "text/plain", 0, mapOf("Access-Control-Allow-Methods" to "GET, HEAD", "Access-Control-Allow-Headers" to "*"))

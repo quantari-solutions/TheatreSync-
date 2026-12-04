@@ -52,7 +52,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -116,6 +121,9 @@ import com.theatresync.core.YouTubeLinks
 import kotlin.math.abs
 
 enum class Page { HOME, HEADPHONES, NOW_CASTING, YOUTUBE, MIRROR, SETTINGS, CRASHES, GITHUB, REMOTE, MOVIE, HEADPHONE_SETTINGS, EXPERIMENTAL, MULTI_AUDIO, REMOTE_CAST, YT_BROWSE }
+
+/** False until this app process first builds its screen; true after that, until Android ends the process. */
+private var screenBuiltInThisProcess = false
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
@@ -241,7 +249,9 @@ class MainActivity : ComponentActivity() {
         // The opening plays only when TheatreSync starts fresh: not when Android rebuilds the screen of an app
         // that was running in the background (it has saved state), nor from the notification or a share.
         // Coming back to it while it's running never shows it (onStart does nothing here).
-        if (openingGate.created(fromNotificationOrShare(intent), restoredFromBackground = savedInstanceState != null) && !runningUnderTest) openingRequest.intValue++
+        val coldStart = !screenBuiltInThisProcess.also { screenBuiltInThisProcess = true }
+        justCreated = true
+        if (openingGate.created(fromNotificationOrShare(intent), restoredFromBackground = savedInstanceState != null, coldStart = coldStart, sinceOnScreenMs = sinceOnScreenMs()) && !runningUnderTest) openingRequest.intValue++
         handleShare(intent)
         if (intent?.getStringExtra(EXTRA_OPEN) == OPEN_REMOTE) openRemote.intValue++
         mirroringLabel = getString(R.string.screen_mirroring)
@@ -523,6 +533,7 @@ class MainActivity : ComponentActivity() {
                                     onMultiAudio = session::setMultiAudio,
                                     onAdSkipper = session::setAdSkipper,
                                     onRemoteCast = session::setRemoteCast,
+                                    onAutoDivert = session::setAutoDivert,
                                     onBack = { page = Page.SETTINGS },
                                 )
                                 "multiaudio" -> MultiAudioScreen(
@@ -744,8 +755,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** When TheatreSync was last on screen (kept across restarts), for the opening's "long time away" rule. */
+    private fun sinceOnScreenMs(): Long? =
+        getSharedPreferences("theatresync", MODE_PRIVATE).getLong("lastOnScreenMs", 0L).takeIf { it > 0 }?.let { System.currentTimeMillis() - it }
+    private var justCreated = false
+
     override fun onStart() {
         super.onStart()
+        // Back after a long time away (still running in the background): the opening plays again.
+        if (!justCreated && !runningUnderTest && openingGate.started(sinceOnScreenMs())) openingRequest.intValue++
+        justCreated = false
         // Keep running in the background for as long as needed (owner). Started now, while on screen,
         // because Android doesn't allow it from the background.
         if (!runningUnderTest) HostService.start(this, movie = false)
@@ -763,6 +782,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        getSharedPreferences("theatresync", MODE_PRIVATE).edit().putLong("lastOnScreenMs", System.currentTimeMillis()).apply()
         // Left for other apps (screen still on) — not the phone going idle, a rotation or picture-in-picture.
         session.stopTvSearch()
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
@@ -949,8 +969,7 @@ class MainActivity : ComponentActivity() {
 
     private fun headphonesConnected(): Boolean {
         val am = getSystemService(android.media.AudioManager::class.java) ?: return false
-        val r = SoundTest.Result(null, null, "")
-        return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any { r.copy(deviceType = it.type).isHeadphones }
+        return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any { it.isSink && AudioOutputs.isHeadphones(it.type) }
     }
 
     /** Connect headphones, then test (and join the cast) automatically as soon as they're there. */
@@ -992,7 +1011,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!r.isHeadphones) {
                     step(R.string.fix_route)
-                    val hp = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { d -> r.copy(deviceType = d.type).isHeadphones }
+                    val hp = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { d -> d.isSink && AudioOutputs.isHeadphones(d.type) }
                     runOnUiThread { hp?.let { session.setPreferredOutput(it.id) } }
                     Thread.sleep(1_000)
                     // YouTube's player follows Android's media device: if it still isn't the headphones, let the
@@ -1217,7 +1236,11 @@ private fun RoundIconButton(glyph: String, description: String, onClick: () -> U
 @Composable
 private fun Screen(content: @Composable () -> Unit) {
     // Tablets / landscape: keep a comfortable reading width, centred.
-    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+    // Room for the status/navigation bars and camera cutout always; room for the keyboard only where Android reports
+    // it reliably (11+). On Android 10 a closed keyboard could leave its space reserved, so the app filled only the
+    // top half of the screen (owner's Galaxy S9+, 2026-12-02). Pages scroll, so nothing is lost there.
+    val insets = if (Build.VERSION.SDK_INT >= 30) WindowInsets.safeDrawing else WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    Box(Modifier.fillMaxSize().windowInsetsPadding(insets), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -3159,9 +3182,22 @@ internal fun qrBitmap(text: String, size: Int): androidx.compose.ui.graphics.Ima
 
 /** Settings → Experimental: features that are fun but optional. */
 @Composable
-internal fun ExperimentalScreen(ui: MovieSession.Ui, onSignatureIntro: (Boolean) -> Unit, onBack: () -> Unit, onMultiAudio: (Boolean) -> Unit = {}, onAdSkipper: (Boolean) -> Unit = {}, onScreensaver: (Boolean) -> Unit = {}, onRemoteCast: (Boolean) -> Unit = {}) = Screen {
+internal fun ExperimentalScreen(ui: MovieSession.Ui, onSignatureIntro: (Boolean) -> Unit, onBack: () -> Unit, onMultiAudio: (Boolean) -> Unit = {}, onAdSkipper: (Boolean) -> Unit = {}, onScreensaver: (Boolean) -> Unit = {}, onRemoteCast: (Boolean) -> Unit = {}, onAutoDivert: (Boolean) -> Unit = {}) = Screen {
     TopBar(stringResource(R.string.experimental), onBack)
     BackgroundLimitCard()
+    QCard(highlighted = ui.autoDivert) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(stringResource(R.string.auto_divert), style = MaterialTheme.typography.titleLarge, color = Q.Text)
+                Hint(stringResource(R.string.auto_divert_short))
+            }
+            Switch(
+                checked = ui.autoDivert, onCheckedChange = onAutoDivert, modifier = Modifier.testTag("auto_divert"),
+                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Q.Primary),
+            )
+        }
+        Hint(stringResource(R.string.auto_divert_text))
+    }
     QCard(highlighted = ui.remoteCast) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {

@@ -23,6 +23,45 @@ class CastIntroTest {
         assertTrue(!json.contains("title"))
     }
 
+    @Test fun dashCastMessageOpensThePageByItself() {
+        val json = kotlinx.serialization.json.Json.parseToJsonElement(CastIntro.dashCastLoad("http://192.168.1.82:40000/live/intro.html?mode=intro")).toString()
+        assertTrue(json.contains("\"url\":\"http://192.168.1.82:40000/live/intro.html?mode=intro\""))
+        assertTrue(json.contains("\"force\":true"))
+        assertTrue(json.contains("\"reload\":false"))
+    }
+
+    /** A pretend Chromecast: answers LAUNCH with DashCast running, and records what it was asked to show. */
+    @Test fun showPageLaunchesDashCastAndSendsThePage() {
+        val server = java.net.ServerSocket(0)
+        val got = java.util.concurrent.LinkedBlockingQueue<String>()
+        Thread {
+            server.accept().use { c ->
+                val inp = c.getInputStream(); val out = c.getOutputStream()
+                c.soTimeout = 3_000
+                runCatching {
+                    while (true) {
+                        val m = CastMessage.read(inp)
+                        if (m.payloadUtf8.contains("\"LAUNCH\"")) CastMessage.write(out, CastMessage("receiver-0", m.sourceId, CastMessage.NS_RECEIVER,
+                            """{"type":"RECEIVER_STATUS","requestId":1,"status":{"applications":[{"appId":"${CastIntro.APP_DASHCAST}","displayName":"DashCast","transportId":"web-7","sessionId":"s1","namespaces":[{"name":"${CastIntro.NS_DASHCAST}"}]}]}}"""))
+                        if (m.namespace == CastIntro.NS_DASHCAST) got.put(m.destinationId + " " + m.payloadUtf8)
+                    }
+                }
+            }
+        }.apply { isDaemon = true }.start()
+        val ok = CastIntro { java.net.Socket("127.0.0.1", server.localPort) }.showPage("http://10.0.0.2:5000/live/intro.html", showMs = 300)
+        assertTrue(ok)
+        val sent = got.poll(2, java.util.concurrent.TimeUnit.SECONDS) ?: ""
+        assertTrue(sent, sent.startsWith("web-7 "))
+        assertTrue(sent, sent.contains("http://10.0.0.2:5000/live/intro.html"))
+        server.close()
+    }
+
+    @Test(expected = java.io.IOException::class) fun showPageGivesUpWhenTheTvNeverOpensIt() {
+        val server = java.net.ServerSocket(0)
+        Thread { runCatching { server.accept().use { c -> c.soTimeout = 3_000; runCatching { while (true) CastMessage.read(c.getInputStream()) } } } }.apply { isDaemon = true }.start()
+        try { CastIntro { java.net.Socket("127.0.0.1", server.localPort) }.showPage("http://x/", showMs = 100, launchTimeoutMs = 600) } finally { server.close() }
+    }
+
     @Test fun readsPlayerState() {
         assertEquals("PLAYING", CastIntro.playerState("""{"type":"MEDIA_STATUS","status":[{"playerState":"PLAYING","currentTime":1.2}]}"""))
         assertEquals("IDLE", CastIntro.playerState("""{"type":"MEDIA_STATUS","status":[{"playerState":"IDLE","idleReason":"FINISHED"}]}"""))

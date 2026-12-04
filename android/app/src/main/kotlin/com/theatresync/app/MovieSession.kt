@@ -145,6 +145,8 @@ class MovieSession(private val app: Application) {
         val youTubeHeadphonesVideo: String? = null,
         /** Is the sound really reaching the headphones? Null when TheatreSync isn't meant to be playing sound. */
         val soundCheck: SoundCheck.Verdict? = null,
+        /** Experimental: known headphones connecting move what's playing into them by themselves. */
+        val autoDivert: Boolean = false,
         /** Samsung TVs (ids) that answered TheatreSync's remote just now: only these show a remote. */
         val samsungReachable: Set<String> = emptySet(),
         /** Experimental: "Share audio" page (several headphones) shown in the menu. */
@@ -332,10 +334,7 @@ class MovieSession(private val app: Application) {
         if (!tvPlaying) soundSinceMs = 0L else if (soundSinceMs == 0L) soundSinceMs = now
         val am = app.getSystemService(AudioManager::class.java) ?: return
         val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        val isHeadphones = { type: Int ->
-            type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || AudioOutputs.routeFor(type) == com.theatresync.core.OutputRoute.BLUETOOTH_LE_AUDIO ||
-                AudioOutputs.routeFor(type) == com.theatresync.core.OutputRoute.WIRED
-        }
+        val isHeadphones = { type: Int -> AudioOutputs.isHeadphones(type) }
         // Where this app's own sound is going (Android 13+ says, per player); unknown on older phones.
         val toHeadphones: Boolean? = if (Build.VERSION.SDK_INT >= 33) runCatching {
             am.activePlaybackConfigurations.mapNotNull { it.audioDeviceInfo }.takeIf { it.isNotEmpty() }?.any { isHeadphones(it.type) }
@@ -881,9 +880,16 @@ class MovieSession(private val app: Application) {
             helloProvider = { Payload.Hello(Build.MODEL.take(64).ifBlank { "Android" }, Platform.ANDROID, Role.HOST, BuildConfig.VERSION_NAME, listOf(1)) },
         )
         srv.intro = signatureCard()
+        srv.files = liveCardFiles()
         try {
             val port = srv.start()
-            CastIntro({ TvWatchers.openTls(tv.address, tv.port) }).play("http://$ip:$port/intro", imageMs = INTRO_MS)
+            val intro = CastIntro({ TvWatchers.openTls(tv.address, tv.port) })
+            // First choice: the live card, drawn by the TV itself (smooth 60 fps, full glow). The next step (YouTube
+            // or mirroring) takes over the TV anyway. If the TV can't open it, the animated picture as before.
+            val live = runCatching { intro.showPage("http://$ip:$port/live/intro.html?mode=intro", showMs = LIVE_INTRO_MS) }
+                .onFailure { CrashReporter.handled(app, "live signature intro (falling back to the picture)", it as? Exception ?: Exception(it)) }
+                .getOrDefault(false)
+            if (!live) intro.play("http://$ip:$port/intro", imageMs = INTRO_MS)
         } catch (e: Exception) {
             CrashReporter.handled(app, "signature intro before cast", e) // never block the cast itself
         } finally {
@@ -1163,6 +1169,14 @@ class MovieSession(private val app: Application) {
      * doesn't animate pictures still shows the card. Made from docs/intro/loop.html.
      */
     private fun signatureCard() = RawResourceSource(app, R.raw.signature_card_live, "TheatreSync", "image/webp")
+
+    /** The live Signature card (docs/intro/live.html) and its pre-rendered pictures, served to the TV by the phone. */
+    private fun liveCardFiles(): Map<String, com.theatresync.core.MediaSource> = mapOf(
+        "/live/intro.html" to RawResourceSource(app, R.raw.live_intro, "TheatreSync", "text/html; charset=utf-8"),
+        "/live/intro_logo.png" to RawResourceSource(app, R.raw.intro_logo, "logo", "image/png"),
+        "/live/intro_text.png" to RawResourceSource(app, R.raw.intro_text, "title", "image/png"),
+        "/live/intro_bloom.png" to RawResourceSource(app, R.raw.intro_bloom, "glow", "image/png"),
+    )
 
     /** A picture for the TV: full-screen, no controls, no title, no progress bar. */
     private fun signatureCardInfo(url: String) = MediaInfo.Builder(url).setContentUrl(url)
@@ -1672,6 +1686,41 @@ class MovieSession(private val app: Application) {
     @Volatile var adStats = 0 to 0
         private set
 
+    fun setAutoDivert(on: Boolean) = guard("setAutoDivert") {
+        prefs.edit { putBoolean("autoDivert", on) }
+        _ui.update { it.copy(autoDivert = on) }
+    }
+
+    /** Headphones this phone has used with TheatreSync before (by name): the "known" ones that switch automatically. */
+    private fun knownHeadphones(): Set<String> = prefs.getStringSet("knownHeadphones", emptySet()).orEmpty()
+    private fun rememberHeadphones(name: String) {
+        val now = knownHeadphones()
+        if (name !in now) prefs.edit { putStringSet("knownHeadphones", now + name) }
+    }
+
+    /**
+     * Experimental (owner, 2026-12-02): known headphones connected while something plays through TheatreSync — the
+     * sound moves into them by itself, like YouTube does on a phone. A movie from this phone: its sound moves to the
+     * headphones (and stays in step). YouTube on a TV: "sound in headphones" switches on, and the TV only goes quiet
+     * once the headphones are playing in step, so there's no gap.
+     */
+    private fun autoDivertTo(d: android.media.AudioDeviceInfo, name: String): Boolean {
+        val ui = _ui.value
+        if (!ui.autoDivert || name !in knownHeadphones()) return false
+        if (player != null) {
+            setPreferredOutput(d.id)
+            if (!ui.headphonesHere) setHeadphonesHere(true)
+            say(app.getString(R.string.now_on_device, name))
+            return true
+        }
+        val yt = ui.nowCasting.firstOrNull { it.activity.kind == CastActivity.Kind.YOUTUBE && it.activity.contentId != null && it.activity.isPlaying && !it.tvId.startsWith(AWAY) }?.tvId
+            ?: return false
+        if (ui.youTubeHeadphonesTv == yt) return true
+        setYouTubeHeadphones(yt, true)
+        say(app.getString(R.string.auto_divert_youtube, name))
+        return true
+    }
+
     fun setRemoteCast(on: Boolean) = guard("setRemoteCast") {
         prefs.edit { putBoolean("remoteCast", on) }
         _ui.update { it.copy(remoteCast = on) }
@@ -1922,11 +1971,8 @@ class MovieSession(private val app: Application) {
 
     private fun currentHeadphones(): String? {
         val am = app.getSystemService(AudioManager::class.java) ?: return null
-        val bt = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
-            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || AudioOutputs.routeFor(it.type) == com.theatresync.core.OutputRoute.BLUETOOTH_LE_AUDIO ||
-                AudioOutputs.routeFor(it.type) == com.theatresync.core.OutputRoute.WIRED
-        } ?: return null
-        return bt.productName?.toString()?.takeIf { it.isNotBlank() }
+        val hp = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.isSink && AudioOutputs.isHeadphones(it.type) } ?: return null
+        return headphoneName(hp)
     }
 
     /** Host controls for a TapIn guest; they reach the guest's phone within a second. */
@@ -2178,15 +2224,21 @@ class MovieSession(private val app: Application) {
     /** Headphones on for YouTube: the TV goes quiet and the phone plays the same video's sound in step. */
     fun setYouTubeHeadphones(tvId: String, on: Boolean) = guard("setYouTubeHeadphones") {
         prefs.edit { putBoolean("ytHeadphones", on) } // remembered for the next YouTube cast
-        castMute(tvId, on)
+        // Smooth hand-over: the TV keeps its sound until the headphones are playing in step (first in-step report),
+        // so there's never a silent gap while the phone player loads. Off: the TV's sound comes back at once.
+        if (on) tvMutePending = tvId else { tvMutePending = null; castMute(tvId, false) }
         ytMissingSinceMs = 0L
         if (on) { startHeadphonesWatch(tvId); if (!isDial(tvId)) tvWatchers.pollNow(tvId) } else stopHeadphonesWatch()
         val known = if (on) youTubeTarget(tvId)?.videoId ?: rawNowCasting.firstOrNull { it.tvId == tvId }?.activity?.contentId ?: optimistic?.takeIf { it.tvId == tvId }?.activity?.contentId else null
         _ui.update { it.copy(youTubeHeadphonesTv = if (on) tvId else null, youTubeHeadphonesVideo = known, youTubeHeadphonesDriftMs = null, youTubeHeadphonesProblem = null) }
     }
 
+    @Volatile private var tvMutePending: String? = null
+
     fun onYouTubeHeadphonesReport(r: YouTubeHeadphones.Report) = guard("ytHeadphonesReport") {
         val ui = _ui.value
+        // Headphones now playing in step: now the TV goes quiet.
+        tvMutePending?.takeIf { r.driftMs != null && r.problem == null && ui.youTubeHeadphonesTv == it }?.let { tv -> tvMutePending = null; castMute(tv, true) }
         // The phone player refused this video: give the TV its sound back.
         if (r.problem != null && ui.youTubeHeadphonesProblem == null) ui.youTubeHeadphonesTv?.let { castMute(it, false) }
         _ui.update { it.copy(youTubeHeadphonesDriftMs = r.driftMs ?: it.youTubeHeadphonesDriftMs, youTubeHeadphonesProblem = r.problem) }
@@ -2212,6 +2264,8 @@ class MovieSession(private val app: Application) {
         private const val TV_START_TIMEOUT_MS = 20_000L
         /** How long the Signature title card stays on the TV before the movie / YouTube / mirroring. */
         private const val INTRO_MS = 4_500L
+        /** The live card before YouTube / mirroring: about 1 s for the TV to open the page, then the 6.6 s card. */
+        private const val LIVE_INTRO_MS = 7_600L
         private const val SUBTITLE_TRACK = 1L
         private const val KEY_WE_MUTED = "weMutedTv"
     }
@@ -2282,6 +2336,7 @@ class MovieSession(private val app: Application) {
 
     fun setPreferredOutput(id: Int?) = guard("choose output") {
         preferredOutputId = id
+        id?.let { wanted -> audioManager?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.firstOrNull { it.id == wanted }?.takeIf(::isHeadphone)?.let { rememberHeadphones(headphoneName(it)) } }
         _ui.update { it.copy(preferredOutputId = id, newDevice = null) }
         player?.setPreferredOutput(id)
     }
@@ -2300,11 +2355,20 @@ class MovieSession(private val app: Application) {
 
     // The BLE types are plain int constants: on older Android they simply never match.
     @android.annotation.SuppressLint("InlinedApi")
-    private fun isHeadphone(d: android.media.AudioDeviceInfo) = d.isSink && d.type in setOf(
-        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
-        android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-        android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
-    )
+    private fun isHeadphone(d: android.media.AudioDeviceInfo) = d.isSink && AudioOutputs.isHeadphones(d.type)
+
+    /**
+     * A name people recognise. Wired headphones and USB-C earphones are often reported under the phone's own model
+     * name (e.g. "motorola edge 40") or none: those show as "Wired headphones".
+     */
+    private fun headphoneName(d: android.media.AudioDeviceInfo): String {
+        val raw = d.productName?.toString()?.trim().orEmpty()
+        return when {
+            AudioOutputs.isWired(d.type) && (raw.isBlank() || raw.equals(Build.MODEL, true) || raw.equals(Build.DEVICE, true)) -> app.getString(R.string.wired_headphones)
+            raw.isBlank() -> app.getString(R.string.headphones)
+            else -> raw
+        }
+    }
 
     private val deviceCallback = object : android.media.AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) = guard("headphones added") {
@@ -2312,8 +2376,11 @@ class MovieSession(private val app: Application) {
             // The first callback lists devices that were already there: not "new".
             if (SystemClock.elapsedRealtime() - deviceWatchStartedAt < 1_500) return@guard
             val d = added.firstOrNull(::isHeadphone) ?: return@guard
-            val name = d.productName?.toString()?.takeIf { it.isNotBlank() } ?: app.getString(R.string.headphones)
+            val name = headphoneName(d)
+            val diverted = autoDivertTo(d, name)
+            rememberHeadphones(name) // known from now on
             when {
+                diverted -> Unit
                 player == null -> Unit // nothing of ours playing: Android routes new headphones itself
                 _ui.value.autoSwitch -> { setPreferredOutput(d.id); say(app.getString(R.string.now_on_device, name)) }
                 else -> _ui.update { it.copy(newDevice = NewDevice(d.id, name)) }
@@ -2334,7 +2401,7 @@ class MovieSession(private val app: Application) {
     // restarted the app while the file picker was open).
     init {
         main.post { guard("restore movie") { restoreMovie() } }
-        _ui.update { it.copy(autoSwitch = prefs.getBoolean("autoSwitch", false), signatureIntro = prefs.getBoolean("signatureIntro", true), screensaver = prefs.getBoolean("screensaver", true), multiAudio = prefs.getBoolean("multiAudio", false), adSkipper = prefs.getBoolean("adSkipper", true), remoteCast = prefs.getBoolean("remoteCast", true)) }
+        _ui.update { it.copy(autoSwitch = prefs.getBoolean("autoSwitch", false), signatureIntro = prefs.getBoolean("signatureIntro", true), screensaver = prefs.getBoolean("screensaver", true), multiAudio = prefs.getBoolean("multiAudio", false), adSkipper = prefs.getBoolean("adSkipper", true), remoteCast = prefs.getBoolean("remoteCast", true), autoDivert = prefs.getBoolean("autoDivert", false)) }
         prefs.getBoolean("roomSpeakers", false).let { on -> _ui.update { it.copy(muteTv = !on, roomSoundToo = on) } }
         deviceWatchStartedAt = SystemClock.elapsedRealtime()
         runCatching { audioManager?.registerAudioDeviceCallback(deviceCallback, main) }

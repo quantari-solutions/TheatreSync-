@@ -29,12 +29,7 @@ object SoundTest {
         /** Live checks: was the stream actually making sound? (null for the beep, which always plays) */
         val soundPlaying: Boolean? = null,
     ) {
-        val isHeadphones: Boolean
-            @android.annotation.SuppressLint("InlinedApi") // newer TYPE_* ints simply never match on old phones
-            get() = deviceType in setOf(
-                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
-                AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
-            )
+        val isHeadphones: Boolean get() = AudioOutputs.isHeadphones(deviceType)
     }
 
     /**
@@ -44,10 +39,7 @@ object SoundTest {
     @android.annotation.SuppressLint("InlinedApi")
     fun live(context: Context, source: Source): Result {
         val am = context.getSystemService(AudioManager::class.java)
-        val headphoneTypes = setOf(
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
-        )
+        val headphoneTypes = AudioOutputs.BLUETOOTH_TYPES + AudioOutputs.WIRED_TYPES
         var playing = false
         var device: AudioDeviceInfo? = null
         val until = System.currentTimeMillis() + 3_000
