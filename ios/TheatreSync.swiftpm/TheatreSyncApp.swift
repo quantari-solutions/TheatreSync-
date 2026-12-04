@@ -22,6 +22,9 @@ struct RootView: View {
     /// The opening plays once each time the app starts fresh (not when coming back from the background).
     @State private var opening = true
     @State private var path: [Page] = []
+    @Environment(\.scenePhase) private var scenePhase
+    /// When the app last left the screen: back after 30+ minutes away, the opening plays again (same as Android).
+    @State private var leftAt: Date?
     private let feed = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -72,6 +75,13 @@ struct RootView: View {
             headphones.target = { [weak c = cast, weak y = youtube] in Self.youTubeNow(c, y) }
             // Simulator check: open straight onto a page (launch argument -tsPage settings|youtube|remote|nowCasting).
             if let name = UserDefaults.standard.string(forKey: "tsPage"), let page = Page(name: name) { opening = false; path = [page] }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { leftAt = Date() }
+            if phase == .active, let t = leftAt {
+                leftAt = nil
+                if Date().timeIntervalSince(t) >= 30 * 60 { opening = true }
+            }
         }
         .onReceive(feed) { _ in
             // TapIn guests follow the TV's YouTube through this phone.

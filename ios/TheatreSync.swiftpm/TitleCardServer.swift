@@ -14,6 +14,28 @@ final class TitleCardServer {
         return d
     }()
 
+    /// The live Signature card (docs/intro/live.html) and its pre-rendered pictures: a web page the TV draws itself
+    /// (smooth 60 fps, full glow, flame streaks), opened on the Chromecast through DashCast. Same files as Android.
+    private lazy var liveFiles: [String: (Data, String)] = {
+        var f: [String: (Data, String)] = [:]
+        func add(_ path: String, _ name: String, _ ext: String, _ type: String) {
+            if let u = Bundle.main.url(forResource: name, withExtension: ext), let d = try? Data(contentsOf: u) { f[path] = (d, type) }
+        }
+        add("/live/intro.html", "live_intro", "html", "text/html; charset=utf-8")
+        add("/live/intro_logo.png", "intro_logo", "png", "image/png")
+        add("/live/intro_text.png", "intro_text", "png", "image/png")
+        add("/live/intro_bloom.png", "intro_bloom", "png", "image/png")
+        return f
+    }()
+
+    /// The live card's address for the TV: [intro] plays once (rises, ~6.6 s, fades to black); otherwise it loops
+    /// forever (screensaver). Nil without Wi-Fi or if the page's files are missing (then the picture is used).
+    func liveURL(intro: Bool) -> String? {
+        startIfNeeded()
+        guard liveFiles.count == 4, let p = port, let ip = LocalAddress.wifiIPv4() else { return nil }
+        return "http://\(ip):\(p)/live/intro.html" + (intro ? "?mode=intro" : "")
+    }
+
     /// The movie the TV plays from this phone (a file picked in Files), served with byte ranges so the
     /// Chromecast can seek.
     private var movieFile: URL?
@@ -69,7 +91,9 @@ final class TitleCardServer {
             let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
             if path.hasPrefix("/movie/") { self.serveMovie(c, request: request, head: head); return }
             let body: Data, type: String, ok: Bool
+            let bare = String(path.split(separator: "?").first ?? "")
             if path.hasPrefix("/card.webp") { body = self.card; type = "image/webp"; ok = true }
+            else if let (d, t) = self.liveFiles[bare] { body = d; type = t; ok = true }
             else if path.hasPrefix("/yt/state") {
                 self.lock.lock(); let j = self.ytState; self.lock.unlock()
                 body = Data(j.utf8); type = "application/json"; ok = true
