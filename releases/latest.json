@@ -1,8 +1,8 @@
 {
-  "versionCode": 46,
-  "versionName": "0.7.11",
-  "apkUrl": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/TheatreSync-0.7.11.apk",
-  "sha256": "d495d778a8dcbd9e57905dfa8e005027c809053b6ed16d60a365e1b098fd6d66",
-  "sizeBytes": 26435012,
-  "notes": "Live 60 fps Signature intro on the TV with the full glow and flame streaks; full screen and the intro on Samsung and every phone; Sound follows your headphones (Experimental); wired and USB-C headphones supported everywhere."
+  "versionCode": 47,
+  "versionName": "0.7.12",
+  "apkUrl": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/TheatreSync-0.7.12.apk",
+  "sha256": "dc0a82c6f53808506d47336036de7945d91a43f502ffbea29b8e549e79a1bdbe",
+  "sizeBytes": 26440604,
+  "notes": "The TV screensaver is now the smooth live version too: 60 fps, full glow, flame streaks. TheatreSync reconnects to the TV by itself when you start a movie."
 }
