@@ -889,13 +889,13 @@ class MovieSession(private val app: Application) {
             helloProvider = { Payload.Hello(Build.MODEL.take(64).ifBlank { "Android" }, Platform.ANDROID, Role.HOST, BuildConfig.VERSION_NAME, listOf(1)) },
         )
         srv.intro = signatureCard()
-        srv.files = liveCardFiles()
+        srv.files = liveCardFiles() // empty if they can't be read: then only the picture is offered
         try {
             val port = srv.start()
             val intro = CastIntro({ TvWatchers.openTls(tv.address, tv.port) })
             // First choice: the live card, drawn by the TV itself (smooth 60 fps, full glow). The next step (YouTube
             // or mirroring) takes over the TV anyway. If the TV can't open it, the animated picture as before.
-            val live = runCatching { intro.showPage("http://$ip:$port/live/intro.html?mode=intro", showMs = LIVE_INTRO_MS) }
+            val live = srv.files.isNotEmpty() && runCatching { intro.showPage("http://$ip:$port/live/intro.html?mode=intro", showMs = LIVE_INTRO_MS) }
                 .onFailure { CrashReporter.handled(app, "live signature intro (falling back to the picture)", it as? Exception ?: Exception(it)) }
                 .getOrDefault(false)
             if (!live) intro.play("http://$ip:$port/intro", imageMs = INTRO_MS)
@@ -1171,7 +1171,7 @@ class MovieSession(private val app: Application) {
         // The Signature title card as a still picture: the TV shows pictures full-screen with no player bar,
         // "LIVE" label or time, and it stays exactly as it is (no fade to black, no restart like a video).
         srv.intro = signatureCard()
-        srv.files = liveCardFiles()
+        srv.files = liveCardFiles() // empty if they can't be read: then only the picture is offered
         val port = try { srv.start() } catch (_: Exception) { return }
         screensaverServer = srv
         val url = "http://$ip:$port/intro?screensaver"
@@ -1186,7 +1186,7 @@ class MovieSession(private val app: Application) {
         // ([liveSaver]) and TheatreSync reconnects by itself when a movie starts. If DashCast won't open: the picture.
         val device = session.castDevice
         val busy = _ui.value.phase != Phase.SETUP || afterReconnect != null || SystemClock.elapsedRealtime() < noLiveSaverUntil
-        if (device == null || busy) return pictureFallback()
+        if (device == null || busy || srv.files.isEmpty()) return pictureFallback()
         val saver = LiveSaver(router.selectedRoute.id, device.friendlyName ?: "Chromecast", device.inetAddress, device.servicePort, srv)
         liveSaver = saver
         Thread({
@@ -1237,12 +1237,21 @@ class MovieSession(private val app: Application) {
     private fun signatureCard() = RawResourceSource(app, R.raw.signature_card_live, "TheatreSync", "image/webp")
 
     /** The live Signature card (docs/intro/live.html) and its pre-rendered pictures, served to the TV by the phone. */
-    private fun liveCardFiles(): Map<String, com.theatresync.core.MediaSource> = mapOf(
-        "/live/intro.html" to RawResourceSource(app, R.raw.live_intro, "TheatreSync", "text/html; charset=utf-8"),
-        "/live/intro_logo.png" to RawResourceSource(app, R.raw.intro_logo, "logo", "image/png"),
-        "/live/intro_text.png" to RawResourceSource(app, R.raw.intro_text, "title", "image/png"),
-        "/live/intro_bloom.png" to RawResourceSource(app, R.raw.intro_bloom, "glow", "image/png"),
-    )
+    /**
+     * The live Signature card (docs/intro/live.html) and its pre-rendered pictures, served to the TV by the phone.
+     * Read into memory (they're small), which works whether or not the app packed them compressed: 0.7.12 read the
+     * page straight from the app file, Android had compressed it, and the intro and screensaver vanished. Never
+     * throws: if anything can't be read, the map is empty and the TV gets the picture instead.
+     */
+    private fun liveCardFiles(): Map<String, com.theatresync.core.MediaSource> = runCatching {
+        fun res(id: Int, name: String, type: String) = BytesSource(app.resources.openRawResource(id).use { it.readBytes() }, name, type)
+        mapOf(
+            "/live/intro.html" to res(R.raw.live_intro, "TheatreSync", "text/html; charset=utf-8"),
+            "/live/intro_logo.png" to res(R.raw.intro_logo, "logo", "image/png"),
+            "/live/intro_text.png" to res(R.raw.intro_text, "title", "image/png"),
+            "/live/intro_bloom.png" to res(R.raw.intro_bloom, "glow", "image/png"),
+        )
+    }.onFailure { CrashReporter.handled(app, "live signature card files", it as? Exception ?: Exception(it)) }.getOrDefault(emptyMap())
 
     /** A picture for the TV: full-screen, no controls, no title, no progress bar. */
     private fun signatureCardInfo(url: String) = MediaInfo.Builder(url).setContentUrl(url)

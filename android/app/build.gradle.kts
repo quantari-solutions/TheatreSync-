@@ -6,6 +6,8 @@ plugins {
 }
 
 android {
+    // The live Signature card's page is served to the TV straight from the app: keep it uncompressed (0.7.12 lesson).
+    androidResources { noCompress += listOf("html") }
     // Store native code compressed: the speech recognizer is large, and this keeps the download small.
     packaging { jniLibs { useLegacyPackaging = true } }
     namespace = "com.theatresync.app"
@@ -16,8 +18,8 @@ android {
         // 29 = Android 10, the first release with AudioPlaybackCapture.
         minSdk = 29
         targetSdk = 35
-        versionCode = 47
-        versionName = "0.7.12"
+        versionCode = 48
+        versionName = "0.7.13"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Where "Send to GitHub" opens a pre-filled crash issue (the owner submits it).
         buildConfigField("String", "CRASH_REPO", "\"quantari-solutions/TheatreSync-\"")
