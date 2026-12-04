@@ -38,6 +38,22 @@ class MediaServerTest {
 
     @After fun tearDown() = server.stop()
 
+    /** The live Signature card the TV opens: its page and pictures, by path, with the right type (0.7.11+). */
+    @Test fun servesTheLiveCardFilesByPath() {
+        val page = "<!doctype html><title>TheatreSync</title>".toByteArray()
+        server.files = mapOf("/live/intro.html" to object : MediaSource {
+            override val title = "TheatreSync"; override val mimeType = "text/html; charset=utf-8"
+            override val sizeBytes = page.size.toLong()
+            override fun open(offset: Long): InputStream = ByteArrayInputStream(page, offset.toInt(), page.size - offset.toInt())
+        })
+        val c = java.net.URL("$base/live/intro.html?mode=intro").openConnection() as java.net.HttpURLConnection
+        org.junit.Assert.assertEquals(200, c.responseCode)
+        org.junit.Assert.assertTrue(c.contentType, c.contentType.startsWith("text/html"))
+        org.junit.Assert.assertArrayEquals(page, c.inputStream.readBytes())
+        val missing = java.net.URL("$base/live/nope.png").openConnection() as java.net.HttpURLConnection
+        org.junit.Assert.assertEquals(404, missing.responseCode)
+    }
+
     private fun get(path: String, range: String? = null, method: String = "GET"): HttpURLConnection =
         (URL(base + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
