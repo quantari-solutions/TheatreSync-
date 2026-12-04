@@ -22,3 +22,8 @@ Signing: releases are signed with the key the owner's installed app already has 
 
 All updates reach the phone through the app (Settings → About → Update) unless the owner asks otherwise:
 no APK files in chat. Only the newest APK is kept in `releases/` (older ones are removed in the same PR).
+
+## iPhone/iPad through SideStore
+See [SIDESTORE.md](SIDESTORE.md): the `ipa` job of the iOS workflow builds `TheatreSync.ipa`; publish it with
+`scripts/publish-ios-sidestore.sh` (writes `releases/ios/TheatreSync.ipa` + `releases/sidestore.json`), then a release PR.
+
