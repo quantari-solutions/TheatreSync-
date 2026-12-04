@@ -1,0 +1,34 @@
+{
+  "name": "TheatreSync",
+  "identifier": "com.quantari.theatresync.source",
+  "sourceURL": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/sidestore.json",
+  "iconURL": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/ios/icon.png",
+  "apps": [
+    {
+      "name": "TheatreSync",
+      "bundleIdentifier": "com.theatresync.ios",
+      "developerName": "Quantari Solutions",
+      "subtitle": "Picture on the big screen, sound in your headphones",
+      "localizedDescription": "Cast to your TV and hear it in your headphones, perfectly in step.",
+      "iconURL": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/ios/icon.png",
+      "tintColor": "#E8B84A",
+      "version": "0.8.4",
+      "versionDate": "2026-12-04",
+      "versionDescription": "First SideStore version of TheatreSync for iPhone and iPad (0.8.4): cast to your TV, sound in your headphones in step, YouTube, movies, TapIn.",
+      "downloadURL": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/ios/TheatreSync.ipa",
+      "size": 7112742,
+      "versions": [
+        {
+          "version": "0.8.4",
+          "buildVersion": "11",
+          "date": "2026-12-04",
+          "localizedDescription": "First SideStore version of TheatreSync for iPhone and iPad (0.8.4): cast to your TV, sound in your headphones in step, YouTube, movies, TapIn.",
+          "downloadURL": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/ios/TheatreSync.ipa",
+          "size": 7112742,
+          "minOSVersion": "17.0"
+        }
+      ]
+    }
+  ],
+  "news": []
+}
