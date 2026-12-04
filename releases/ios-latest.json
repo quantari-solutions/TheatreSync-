@@ -1,6 +1,6 @@
 {
-  "version": "0.8.4",
-  "build": 11,
-  "notes": "Smoother 60 fps screensaver with random sparks; Find a video (search YouTube inside TheatreSync and cast); Stop / Cast another for remote casts.",
+  "version": "0.8.5",
+  "build": 12,
+  "notes": "Smooth live 60 fps Signature intro and screensaver on the TV with the flame streaks; sound check on the headphone cards; new app icon. Also on SideStore.",
   "zipUrl": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/ios/TheatreSync-iOS.zip"
 }

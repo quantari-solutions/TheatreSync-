@@ -12,19 +12,19 @@
       "localizedDescription": "Cast to your TV and hear it in your headphones, perfectly in step.",
       "iconURL": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/ios/icon.png",
       "tintColor": "#E8B84A",
-      "version": "0.8.4",
+      "version": "0.8.5",
       "versionDate": "2026-12-04",
-      "versionDescription": "First SideStore version of TheatreSync for iPhone and iPad (0.8.4): cast to your TV, sound in your headphones in step, YouTube, movies, TapIn.",
+      "versionDescription": "Smooth live 60 fps Signature intro and screensaver on the TV, with the flame streaks; sound check on the headphone cards (wired, USB-C, Bluetooth, AirPods); new app icon; opening after 30 min away.",
       "downloadURL": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/ios/TheatreSync.ipa",
-      "size": 7112742,
+      "size": 9623838,
       "versions": [
         {
-          "version": "0.8.4",
-          "buildVersion": "11",
+          "version": "0.8.5",
+          "buildVersion": "12",
           "date": "2026-12-04",
-          "localizedDescription": "First SideStore version of TheatreSync for iPhone and iPad (0.8.4): cast to your TV, sound in your headphones in step, YouTube, movies, TapIn.",
+          "localizedDescription": "Smooth live 60 fps Signature intro and screensaver on the TV, with the flame streaks; sound check on the headphone cards (wired, USB-C, Bluetooth, AirPods); new app icon; opening after 30 min away.",
           "downloadURL": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/ios/TheatreSync.ipa",
-          "size": 7112742,
+          "size": 9623838,
           "minOSVersion": "17.0"
         }
       ]

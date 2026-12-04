@@ -1,8 +1,8 @@
 {
-  "versionCode": 48,
-  "versionName": "0.7.13",
-  "apkUrl": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/TheatreSync-0.7.13.apk",
-  "sha256": "afe3713a9c9857e8ab6318ae8b3ebd7eb78d502e68efc52dc4ee7b4e335a2aa0",
-  "sizeBytes": 26445400,
-  "notes": "Fixes 0.7.12: the Signature intro and the TV screensaver show again, now smooth and live. If the live version can't load, the picture shows instead."
+  "versionCode": 49,
+  "versionName": "0.7.14",
+  "apkUrl": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/TheatreSync-0.7.14.apk",
+  "sha256": "da4bfb26f25aac38a0a4b8550ea66c007e462154dc807d9ba00db9fedf36f861",
+  "sizeBytes": 26448036,
+  "notes": "New app icon. TV list just says Chromecast (no more 'from away' at home)."
 }
