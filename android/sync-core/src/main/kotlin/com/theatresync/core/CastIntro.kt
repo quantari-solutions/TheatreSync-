@@ -102,8 +102,41 @@ class CastIntro(private val connect: () -> Socket) {
         }
     }
 
+    /**
+     * Closes [appId] on the TV if it's the app running there (e.g. our live screensaver in DashCast), so the TV goes
+     * back to its own screen. Returns true if it was running and was asked to stop.
+     */
+    fun stopApp(appId: String = APP_DASHCAST, timeoutMs: Long = 4_000): Boolean {
+        connect().use { s ->
+            s.soTimeout = 500
+            val out = s.getOutputStream()
+            val input = s.getInputStream()
+            fun send(dest: String, ns: String, payload: String) = CastMessage.write(out, CastMessage(SENDER, dest, ns, payload))
+            send("receiver-0", CastMessage.NS_CONNECTION, """{"type":"CONNECT"}""")
+            send("receiver-0", CastMessage.NS_RECEIVER, """{"type":"GET_STATUS","requestId":3}""")
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < deadline) {
+                val m = try { CastMessage.read(input) } catch (_: SocketTimeoutException) { continue }
+                if (m.namespace != CastMessage.NS_RECEIVER) continue
+                val session = runningSessionOf(m.payloadUtf8, appId) ?: return false
+                send("receiver-0", CastMessage.NS_RECEIVER, """{"type":"STOP","sessionId":"$session","requestId":4}""")
+                return true
+            }
+            return false
+        }
+    }
+
     companion object {
         private const val SENDER = "sender-ts-intro"
+
+        /** The session id of [appId] in a RECEIVER_STATUS, if that app is running. */
+        fun runningSessionOf(payload: String, appId: String): String? {
+            val root = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(payload) as kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
+            val apps = ((root["status"] as? kotlinx.serialization.json.JsonObject)?.get("applications") as? kotlinx.serialization.json.JsonArray) ?: return null
+            return apps.mapNotNull { it as? kotlinx.serialization.json.JsonObject }
+                .firstOrNull { (it["appId"] as? kotlinx.serialization.json.JsonPrimitive)?.content == appId }
+                ?.let { (it["sessionId"] as? kotlinx.serialization.json.JsonPrimitive)?.content }
+        }
         /** DashCast: a free, public Chromecast app that shows a web page (pychromecast's APP_DASHCAST). */
         const val APP_DASHCAST = "84912283"
         const val NS_DASHCAST = "urn:x-cast:com.madmod.dashcast"

@@ -683,6 +683,14 @@ class MovieSession(private val app: Application) {
 
     private fun publishNowCasting(list: List<TvWatchers.NowCasting>) {
         rawNowCasting = list
+        // Something else took over the TV showing our live screensaver (YouTube, another phone…): it's no longer ours.
+        liveSaver?.let { s ->
+            val here = list.firstOrNull { it.tvName == s.tvName }
+            if (here != null && here.activity.appId != CastIntro.APP_DASHCAST) {
+                endLiveSaver(stopOnTv = false)
+                if (castSession == null) { _ui.update { it.copy(connectedTv = null) }; CastIndicator.hide(app) }
+            }
+        }
         // Our own movie is shown on the playing screen, not as "now casting".
         // Also hide Google's media player left open with nothing loaded after a movie ends.
         val withOptimistic = optimistic?.let { o ->
@@ -698,6 +706,7 @@ class MovieSession(private val app: Application) {
             val a = it.activity
             val isOptimistic = it === optimistic
             (a.appId == CastStatus.APP_DEFAULT_MEDIA_RECEIVER && (server != null || screensaverServer != null)) ||
+                a.appId == CastIntro.APP_DASHCAST || // our live screensaver / intro
                 // Any phone's TheatreSync screensaver isn't "something playing".
                 (a.contentId?.endsWith("/live.m3u8") == true || a.contentId?.endsWith("/intro?screensaver") == true) ||
                 (a.sessionId != null && a.sessionId in stoppedSessions) ||
@@ -1100,6 +1109,11 @@ class MovieSession(private val app: Application) {
     }
 
     private fun disconnectTvUnsafe() {
+        if (liveSaver != null) {
+            endLiveSaver(stopOnTv = true)
+            _ui.update { it.copy(connectedTv = null) }
+            CastIndicator.hide(app)
+        }
         castContext?.sessionManager?.endCurrentSession(true)
     }
 
@@ -1117,12 +1131,15 @@ class MovieSession(private val app: Application) {
 
     private fun onTvConnected(session: CastSession) {
         castSession = session
+        endLiveSaver(stopOnTv = false) // connected again: the media player replaced any live screensaver
         restoreTvSoundIfWeMutedIt(session)
         val tvName = session.castDevice?.friendlyName ?: "Chromecast"
         _ui.update { it.copy(connectedTv = tvName, message = null) }
         if (server == null) CastIndicator.show(app, app.getString(R.string.casting_to, tvName))
         if (castContext != null) applyScanMode()
         refreshVerdict()
+        // Back from the live screensaver to do something (start the movie): do it now, no screensaver.
+        afterReconnect?.let { next -> afterReconnect = null; main.post { guard("after reconnect") { next() } }; return }
         // Nothing playing yet: show the screensaver instead of the Chromecast's grey "cast" screen.
         main.postDelayed({ guard("screensaver") { maybeStartScreensaver() } }, 2_000)
     }
@@ -1154,12 +1171,61 @@ class MovieSession(private val app: Application) {
         // The Signature title card as a still picture: the TV shows pictures full-screen with no player bar,
         // "LIVE" label or time, and it stays exactly as it is (no fade to black, no restart like a video).
         srv.intro = signatureCard()
+        srv.files = liveCardFiles()
         val port = try { srv.start() } catch (_: Exception) { return }
         screensaverServer = srv
         val url = "http://$ip:$port/intro?screensaver"
-        val info = signatureCardInfo(url)
-        client.load(MediaLoadRequestData.Builder().setMediaInfo(info).setAutoplay(true).build())
-            .setResultCallback { r -> if (!r.status.isSuccess) stopScreensaver() }
+        val pictureFallback = {
+            if (castSession === session && session.isConnected) {
+                client.load(MediaLoadRequestData.Builder().setMediaInfo(signatureCardInfo(url)).setAutoplay(true).build())
+                    .setResultCallback { r -> if (!r.status.isSuccess) stopScreensaver() }
+            }
+        }
+        // The live card first (smooth 60 fps, full glow; owner, 2026-12-04: the screensaver too). The TV switches to
+        // DashCast, which ends TheatreSync's own Chromecast connection: the TV stays shown as connected
+        // ([liveSaver]) and TheatreSync reconnects by itself when a movie starts. If DashCast won't open: the picture.
+        val device = session.castDevice
+        val busy = _ui.value.phase != Phase.SETUP || afterReconnect != null || SystemClock.elapsedRealtime() < noLiveSaverUntil
+        if (device == null || busy) return pictureFallback()
+        val saver = LiveSaver(router.selectedRoute.id, device.friendlyName ?: "Chromecast", device.inetAddress, device.servicePort, srv)
+        liveSaver = saver
+        Thread({
+            val ok = runCatching {
+                CastIntro({ TvWatchers.openTls(saver.address, saver.port) }).showPage("http://$ip:$port/live/intro.html", showMs = 0)
+            }.onFailure { CrashReporter.handled(app, "live screensaver (falling back to the picture)", it as? Exception ?: Exception(it)) }.getOrDefault(false)
+            main.post { guard("live screensaver") { if (!ok && liveSaver === saver) { liveSaver = null; pictureFallback() } } }
+        }, "live-screensaver").apply { isDaemon = true }.start()
+    }
+
+    /** The live screensaver showing on a TV through DashCast (TheatreSync's own Chromecast connection let go meanwhile). */
+    private data class LiveSaver(val routeId: String?, val tvName: String, val address: java.net.InetAddress, val port: Int, val server: MediaServer)
+    @Volatile private var liveSaver: LiveSaver? = null
+    /** Something to do once TheatreSync has reconnected to the TV after the live screensaver (e.g. start the movie). */
+    private var afterReconnect: (() -> Unit)? = null
+    /** No live screensaver until then (a movie is being prepared: converting, starting). */
+    private var noLiveSaverUntil = 0L
+
+    /** Ends the live screensaver; [stopOnTv] also closes it on the TV (back to the TV's own screen). */
+    private fun endLiveSaver(stopOnTv: Boolean) {
+        val s = liveSaver ?: return
+        liveSaver = null
+        if (screensaverServer === s.server) screensaverServer = null
+        if (stopOnTv) Thread({ runCatching { CastIntro({ TvWatchers.openTls(s.address, s.port) }).stopApp() }; s.server.stop() }, "stop-live-screensaver").apply { isDaemon = true }.start()
+        else s.server.stop()
+    }
+
+    /**
+     * After the live screensaver: reconnects to that TV (its media player opens, replacing the screensaver) and
+     * then does [then]. False if there's no live screensaver to come back from.
+     */
+    private fun reconnectAfterSaver(then: () -> Unit): Boolean {
+        val s = liveSaver ?: return false
+        val route = router.routes.firstOrNull { it.id == s.routeId } ?: router.routes.firstOrNull { it.name == s.tvName } ?: return false
+        afterReconnect = then
+        noLiveSaverUntil = SystemClock.elapsedRealtime() + 120_000
+        endLiveSaver(stopOnTv = false)
+        route.select()
+        return true
     }
 
     /**
@@ -1185,6 +1251,11 @@ class MovieSession(private val app: Application) {
         .build()
 
     private fun stopScreensaver() {
+        if (liveSaver != null) {
+            endLiveSaver(stopOnTv = true)
+            // The TV goes back to its own screen and TheatreSync isn't connected to it any more.
+            if (castSession == null) { _ui.update { it.copy(connectedTv = null) }; CastIndicator.hide(app) }
+        }
         screensaverServer?.stop()
         screensaverServer = null
     }
@@ -1273,6 +1344,8 @@ class MovieSession(private val app: Application) {
 
     private fun onTvDisconnected() {
         castSession = null
+        // The live screensaver took the TV over (DashCast): the TV is still ours, keep it shown as connected.
+        if (liveSaver != null) return
         stopScreensaver()
         CastIndicator.hide(app)
         if (_ui.value.phase != Phase.SETUP) teardown()
@@ -1289,7 +1362,8 @@ class MovieSession(private val app: Application) {
 
     private fun startMovieUnsafe() {
         val original = movie ?: return
-        castSession ?: return
+        noLiveSaverUntil = SystemClock.elapsedRealtime() + 120_000 // preparing a movie: no live screensaver meanwhile
+        if (castSession == null) { reconnectAfterSaver { startMovieUnsafe() }; return }
         // Start the movie service now, while the app is on screen: Android won't allow it later
         // from the background (e.g. when a conversion finishes after switching apps).
         HostService.start(app)
