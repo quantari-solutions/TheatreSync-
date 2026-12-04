@@ -6,10 +6,10 @@ name: iOS
 
 on:
   pull_request:
-    paths: ["ios/**", "scripts/ios-sim.sh", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "scripts/ios-sim.sh", "scripts/build-ipa.sh", ".github/workflows/ios.yml"]
   push:
     branches: [main]
-    paths: ["ios/**", "scripts/ios-sim.sh", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "scripts/ios-sim.sh", "scripts/build-ipa.sh", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
 permissions:
@@ -34,3 +34,24 @@ jobs:
           name: ios-simulator-screenshots
           path: ios-shots/
           retention-days: 7
+
+  # The real iPhone/iPad app as an unsigned IPA, for SideStore (which signs it on the phone with the owner's own
+  # free Apple ID). Published with scripts/publish-ios-sidestore.sh; SideStore offers each new version as an update.
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the iPhone app (IPA, unsigned)
+        run: ./scripts/build-ipa.sh
+      - name: Upload the IPA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TheatreSync-ipa
+          path: |
+            dist/TheatreSync.ipa
+            dist/ipa-version.txt
+            dist/ipa-build.log
+          retention-days: 30
+
