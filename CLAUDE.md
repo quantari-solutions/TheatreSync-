@@ -15,6 +15,10 @@
 - **Free tier only** (owner, 2026-11-22: "I don't want to pay… free tier as much as possible"): no paid
   services or accounts (no Apple Developer Program / TestFlight / App Store, no paid Google Cast registration,
   no paid hosting). iOS installs via Swift Playgrounds (zip); the app's About card announces updates.
+- **Both platforms, always** (owner, 2026-12-04: "whenever I give updates or feedback… do it for both iOS and
+  Android"): every fix or feature the owner asks for goes into the Android app **and** the iOS app in the same
+  release where iOS allows it. When iOS can't do it, say so plainly and do the closest thing iOS allows. iOS ships
+  through SideStore (`releases/sidestore.json`, see docs/SIDESTORE.md) as well as the Swift Playgrounds zip.
 - The owner is not technical: explain results in plain language, and keep
   physical tests to simple steps + a screenshot (see docs/PHYSICAL-TESTING.md).
 

@@ -18,7 +18,7 @@ let package = Package(
             teamIdentifier: "",
             displayVersion: "0.8.5",
             bundleVersion: "12",
-            appIcon: .placeholder(icon: .tv),
+            appIcon: .asset("AppIcon"),
             accentColor: .presetColor(.yellow),
             supportedDeviceFamilies: [
                 .pad,
