@@ -47,6 +47,13 @@ sprites), never for body text on its own.
   `ios/TheatreSync.swiftpm/Theme.swift`, the intro HTML files, `releases/sidestore.json` tint;
   the master copy lives in the quantari-solutions monorepo at `brand/BRAND-COLOURS.md`.
 
+## Theatre Sync assets rebuilt in the new palette (6 Dec 2026)
+
+- App icon (Android adaptive vector + iOS `AppIcon.png` + SideStore `releases/ios/icon.png`): play button and sound
+  waves run `#F2C45C` → `#D4961F` → `#C2531F`, on `#050508` with a `#D4961F` glow.
+- Live TV card pictures `intro_text.png` / `intro_bloom.png` (title glow `rgba(207,143,36)`) re-rendered from the new
+  `loop.html`; the TV picture `signature_card_live.webp` re-rendered the same way (Android `res/raw`, iOS `Resources`).
+
 ## Deliberately not changed
 
 - The daily brief email (`nsw-ba-job-discovery-agent/n8n-workflow/email-template.js` and the
