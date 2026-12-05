@@ -66,13 +66,13 @@ window.tsTarget=function(t,playing,v){
 <style>
 html,body{margin:0;background:#050508;color:#F5F6FA;font-family:-apple-system,system-ui,Roboto,sans-serif}
 .wrap{max-width:520px;margin:0 auto;padding:24px 18px}
-h1{font-size:30px;margin:6px 0 4px;background:linear-gradient(90deg,#E8B84A,#FFE7A3,#E8B84A);-webkit-background-clip:text;color:transparent}
-.eye{color:#E8B84A;letter-spacing:.3em;font-size:12px;font-weight:700}
+h1{font-size:30px;margin:6px 0 4px;background:linear-gradient(90deg,#C2531F,#D4961F 22%,#F2C45C 55%,#D4961F 78%,#C2531F);-webkit-background-clip:text;color:transparent}
+.eye{color:#CF8F24;letter-spacing:.3em;font-size:12px;font-weight:700}
 p{color:#C5CAD6;line-height:1.45}
-button{width:100%;padding:16px;border:0;border-radius:28px;font-size:18px;font-weight:700;background:linear-gradient(90deg,#F0C44C,#FFE9A8,#D4A017);color:#000;margin:14px 0}
+button{width:100%;padding:16px;border:0;border-radius:28px;font-size:18px;font-weight:700;background:linear-gradient(90deg,#D4961F,#F2C45C,#B8731A);color:#000;margin:14px 0}
 #box{border:1px solid #2A2410;border-radius:16px;overflow:hidden;width:220px;aspect-ratio:16/9;margin:10px 0;display:none}
 #p{width:100%;height:100%}
-#st{color:#E8B84A;font-weight:600}
+#st{color:#CF8F24;font-weight:600}
 </style></head><body><div class="wrap">
 <div class="eye">QUANTARI · THEATRESYNC</div>
 <h1>TV sound in your headphones</h1>

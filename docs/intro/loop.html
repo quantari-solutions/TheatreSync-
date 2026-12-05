@@ -13,12 +13,12 @@ html,body{margin:0;width:1920px;height:1080px;background:#000;overflow:hidden;fo
 .sheen{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:url(card_wordmark_soft.png);-webkit-mask-size:100% 100%}
 .sheen{mix-blend-mode:screen}
 .streak{position:absolute;left:0;top:0;width:150px;height:44px;margin:-22px 0 0 -75px;border-radius:50%;opacity:0;
-  background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(255,250,225,1),rgba(255,214,120,.75) 35%,rgba(232,184,74,.25) 65%,transparent 100%)}
-.eyebrow{margin-top:26px;color:#E8B84A;letter-spacing:.42em;font-size:26px;font-weight:700}
-.title{position:relative;font-size:132px;font-weight:800;letter-spacing:-.02em;background:linear-gradient(90deg,#E8B84A,#FFE7A3 55%,#E8B84A);-webkit-background-clip:text;color:transparent}
+  background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(255,250,225,1),rgba(255,214,120,.75) 35%,rgba(207,143,36,.25) 65%,transparent 100%)}
+.eyebrow{margin-top:26px;color:#CF8F24;letter-spacing:.42em;font-size:26px;font-weight:700}
+.title{position:relative;font-size:132px;font-weight:800;letter-spacing:-.02em;background:linear-gradient(90deg,#C2531F,#D4961F 22%,#F2C45C 55%,#D4961F 78%,#C2531F);-webkit-background-clip:text;color:transparent}
 .tag{margin-top:8px;color:#A9A39A;font-size:34px;letter-spacing:.06em}
-.line{position:relative;width:640px;height:2px;background:linear-gradient(90deg,transparent,#E8B84A,transparent);overflow:visible}
-.line i{position:absolute;top:-3px;width:140px;height:8px;border-radius:4px;background:radial-gradient(ellipse closest-side,rgba(255,240,200,.95),rgba(232,184,74,.35) 60%,transparent);filter:blur(1px)}
+.line{position:relative;width:640px;height:2px;background:linear-gradient(90deg,transparent,#CF8F24,transparent);overflow:visible}
+.line i{position:absolute;top:-3px;width:140px;height:8px;border-radius:4px;background:radial-gradient(ellipse closest-side,rgba(255,240,200,.95),rgba(207,143,36,.35) 60%,transparent);filter:blur(1px)}
 </style></head><body>
 <div id="glow"></div><div id="halo"></div>
 <canvas id="fx" width="1920" height="1080"></canvas>
@@ -66,11 +66,11 @@ function frame(t) {
   // Glow: breathes (6 s) and drifts slowly around the title (12 s), never fully off.
   const breath = 0.5 + 0.5 * Math.sin(w * 4 - 1.2);
   const gx = 50 + 4 * Math.sin(w * 2), gy = 47 + 2.5 * Math.sin(w * 4 + 0.7);
-  glow.style.background = `radial-gradient(ellipse 60% 50% at ${gx}% ${gy}%,rgba(232,184,74,${.16 + .14 * breath}),rgba(232,184,74,${.06 + .06 * breath}) 45%,transparent 75%)`;
+  glow.style.background = `radial-gradient(ellipse 60% 50% at ${gx}% ${gy}%,rgba(207,143,36,${.16 + .14 * breath}),rgba(207,143,36,${.06 + .06 * breath}) 45%,transparent 75%)`;
   const hb = 0.5 + 0.5 * Math.sin(w * 4 + 1.4);
-  halo.style.background = `radial-gradient(ellipse 760px 280px at ${50 + 2.5 * Math.sin(w * 2 + 2)}% 62%,rgba(232,184,74,${.08 + .10 * hb}),rgba(232,184,74,${.03 + .04 * hb}) 45%,transparent 75%)`;
+  halo.style.background = `radial-gradient(ellipse 760px 280px at ${50 + 2.5 * Math.sin(w * 2 + 2)}% 62%,rgba(207,143,36,${.08 + .10 * hb}),rgba(207,143,36,${.03 + .04 * hb}) 45%,transparent 75%)`;
   const bloom = 14 + 30 * breath;
-  title.style.filter = `drop-shadow(0 0 ${bloom.toFixed(1)}px rgba(232,184,74,${(.45 + .4 * breath).toFixed(2)}))`;
+  title.style.filter = `drop-shadow(0 0 ${bloom.toFixed(1)}px rgba(207,143,36,${(.45 + .4 * breath).toFixed(2)}))`;
   // Flame streaks every 6 s, both flames together (2.4 s, unhurried).
   const m = t % 6; streak(s1, F1, m / 2.4, 1); streak(s2, F2, (m - 0.25) / 2.4, 1.4);
   // A light glides along the line under the title (every 6 s, between the shines).
