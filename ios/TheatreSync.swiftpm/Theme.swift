@@ -8,10 +8,11 @@ enum Q {
     static let card = Color(hex: 0x0D0D16)
     static let border = Color(hex: 0x1A1608)
     static let borderAccent = Color(hex: 0x2A2410)
-    static let primary = Color(hex: 0xF0C44C)
-    static let primaryLight = Color(hex: 0xFFE9A8)
-    static let primaryDark = Color(hex: 0xD4A017)
-    static let secondary = Color(hex: 0xB8860B)
+    static let primary = Color(hex: 0xD4961F)
+    static let primaryLight = Color(hex: 0xF2C45C)
+    static let primaryDark = Color(hex: 0xB8731A)
+    static let secondary = Color(hex: 0x9A5A12)
+    static let flame = Color(hex: 0xC2531F)
     static let text = Color(hex: 0xF5F6FA)
     static let textMuted = Color(hex: 0xC5CAD6)
     static let textFaint = Color(hex: 0x8A8FA0)
@@ -19,7 +20,7 @@ enum Q {
     static let glow = Color(hex: 0xB89B00)
 
     static let gold = LinearGradient(
-        colors: [primary, primaryLight, primaryDark],
+        colors: [flame, primary, primaryLight, primaryDark],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
@@ -56,10 +57,10 @@ struct GridBackground: View {
                     path.addLine(to: CGPoint(x: size.width, y: y))
                     y += step
                 }
-                context.stroke(path, with: .color(Color(hex: 0xD4A017, opacity: 0.07)), lineWidth: 1)
+                context.stroke(path, with: .color(Color(hex: 0xB8731A, opacity: 0.07)), lineWidth: 1)
             }
             RadialGradient(
-                colors: [Color(hex: 0xF0C44C, opacity: 0.18), .clear],
+                colors: [Color(hex: 0xD4961F, opacity: 0.18), .clear],
                 center: .top,
                 startRadius: 0,
                 endRadius: 420

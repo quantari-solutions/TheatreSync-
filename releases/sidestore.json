@@ -11,7 +11,7 @@
       "subtitle": "Picture on the big screen, sound in your headphones",
       "localizedDescription": "Cast to your TV and hear it in your headphones, perfectly in step.",
       "iconURL": "https://raw.githubusercontent.com/quantari-solutions/TheatreSync-/main/releases/ios/icon.png",
-      "tintColor": "#E8B84A",
+      "tintColor": "#CF8F24",
       "version": "0.8.5",
       "versionDate": "2026-12-04",
       "versionDescription": "Smooth live 60 fps Signature intro and screensaver on the TV, with the flame streaks; sound check on the headphone cards (wired, USB-C, Bluetooth, AirPods); new app icon; opening after 30 min away.",
