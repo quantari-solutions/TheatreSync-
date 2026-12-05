@@ -76,10 +76,11 @@ object Q {
     val Card = Color(0xFF0D0D16)
     val Border = Color(0xFF1A1608)
     val BorderAccent = Color(0xFF2A2410)
-    val Primary = Color(0xFFF0C44C)
-    val PrimaryLight = Color(0xFFFFE9A8)
-    val PrimaryDark = Color(0xFFD4A017)
-    val Secondary = Color(0xFFB8860B)
+    val Primary = Color(0xFFD4961F)
+    val PrimaryLight = Color(0xFFF2C45C)
+    val PrimaryDark = Color(0xFFB8731A)
+    val Secondary = Color(0xFF9A5A12)
+    val Flame = Color(0xFFC2531F)
     val Text = Color(0xFFF5F6FA)
     val TextMuted = Color(0xFFC5CAD6)
     val TextFaint = Color(0xFF8A8FA0)
@@ -87,9 +88,9 @@ object Q {
     val Error = Color(0xFFE05252)
     val Glow = Color(0xFFB89B00)
 
-    /** linear-gradient(120deg, #f0c44c 0%, #ffe9a8 50%, #d4a017 100%) */
+    /** linear-gradient(120deg, #c2531f 0%, #d4961f 25%, #f2c45c 55%, #b8731a 100%) — crimson-flame gold, see docs/BRAND-COLOURS.md */
     val Gold = Brush.linearGradient(
-        0f to Primary, 0.5f to PrimaryLight, 1f to PrimaryDark,
+        0f to Flame, 0.25f to Primary, 0.55f to PrimaryLight, 1f to PrimaryDark,
         start = Offset(0f, 0f), end = Offset(600f, 350f),
     )
 }
