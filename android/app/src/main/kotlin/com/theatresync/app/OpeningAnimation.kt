@@ -172,7 +172,7 @@ fun OpeningAnimation(frameMs: Int? = null, onDone: () -> Unit) {
                 Modifier.rise(title),
                 style = TextStyle(
                     fontFamily = Inter, fontWeight = FontWeight.ExtraBold, fontSize = titleSize, letterSpacing = (-0.02).em,
-                    brush = Brush.horizontalGradient(listOf(GOLD, Color(0xFFFFE7A3), GOLD)),
+                    brush = Brush.horizontalGradient(listOf(FLAME, Color(0xFFD4961F), Color(0xFFF2C45C), Color(0xFFD4961F), FLAME)),
                     shadow = Shadow(GOLD.copy(alpha = (0.25f + 0.45f * bloom + 0.25f * swell).coerceAtMost(1f)), blurRadius = 12f + 44f * bloom + 24f * swell),
                 ),
                 maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
@@ -202,7 +202,8 @@ private const val TOTAL_MS = 6600
 private const val LOGO_ROOM = 1.14f
 /** Pure black, so the logo looks like it's floating in the dark with nothing around it. */
 private val BG = Color.Black
-private val GOLD = Color(0xFFE8B84A)
+private val GOLD = Color(0xFFCF8F24)
+private val FLAME = Color(0xFFC2531F)
 private val SOFT: Easing = CubicBezierEasing(0.2f, 0.7f, 0.2f, 1f)
 /** Ease in and out like a sine wave: no sudden starts or stops. */
 private val GENTLE: Easing = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)

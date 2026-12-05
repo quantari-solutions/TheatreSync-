@@ -3,19 +3,19 @@
    swells, light sweeps and sparks. Every scene rises out of pure black and dissolves back into pure black,
    so the phone can play them in any order, endlessly, with nothing to see at the joins. ?seed=N picks one. */
 html,body{margin:0;width:1920px;height:1080px;background:#000;overflow:hidden;font-family:"Inter","Helvetica Neue",Arial,sans-serif}
-.glow{position:absolute;inset:0;background:radial-gradient(ellipse 60% 50% at 50% 46%,rgba(232,184,74,.26),rgba(232,184,74,.11) 45%,transparent 75%);opacity:0}
-.halo{position:absolute;left:50%;top:672px;width:1500px;height:560px;transform:translate(-50%,-50%);background:radial-gradient(ellipse closest-side,rgba(232,184,74,.16),rgba(232,184,74,.09) 35%,rgba(232,184,74,.025) 70%,transparent);opacity:0}
+.glow{position:absolute;inset:0;background:radial-gradient(ellipse 60% 50% at 50% 46%,rgba(207,143,36,.26),rgba(207,143,36,.11) 45%,transparent 75%);opacity:0}
+.halo{position:absolute;left:50%;top:672px;width:1500px;height:560px;transform:translate(-50%,-50%);background:radial-gradient(ellipse closest-side,rgba(207,143,36,.16),rgba(207,143,36,.09) 35%,rgba(207,143,36,.025) 70%,transparent);opacity:0}
 .stack{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
 .mark{position:relative;width:600px;height:254px;opacity:0}
 .inner{position:absolute;left:40px;top:0;width:520px;height:254px}
 .inner img{position:absolute;inset:0;width:100%;height:100%}
 .sheen{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:url(card_wordmark_soft.png);-webkit-mask-size:100% 100%}
 .sheen span{position:absolute;top:-50%;left:0;width:55%;height:200%;background:linear-gradient(100deg,transparent 30%,rgba(255,248,214,.9) 50%,transparent 70%);filter:blur(2px);transform:skewX(-14deg) translateX(-220%)}
-.eyebrow{margin-top:26px;color:#E8B84A;letter-spacing:.42em;font-size:26px;font-weight:700;opacity:0}
-.title{position:relative;font-size:132px;font-weight:800;letter-spacing:-.02em;background:linear-gradient(90deg,#E8B84A,#FFE7A3 55%,#E8B84A);-webkit-background-clip:text;color:transparent;opacity:0}
-.line{width:0;height:2px;background:linear-gradient(90deg,transparent,#E8B84A,transparent)}
+.eyebrow{margin-top:26px;color:#CF8F24;letter-spacing:.42em;font-size:26px;font-weight:700;opacity:0}
+.title{position:relative;font-size:132px;font-weight:800;letter-spacing:-.02em;background:linear-gradient(90deg,#C2531F,#D4961F 22%,#F2C45C 55%,#D4961F 78%,#C2531F);-webkit-background-clip:text;color:transparent;opacity:0}
+.line{width:0;height:2px;background:linear-gradient(90deg,transparent,#CF8F24,transparent)}
 .tag{margin-top:8px;color:#A9A39A;font-size:34px;letter-spacing:.06em;opacity:0}
-.spark{position:absolute;border-radius:50%;background:#FFE7A3;box-shadow:0 0 10px 2px rgba(232,184,74,.7);opacity:0}
+.spark{position:absolute;border-radius:50%;background:#F2C45C;box-shadow:0 0 10px 2px rgba(207,143,36,.7);opacity:0}
 </style></head><body>
 <div class="glow" id="glow"></div><div class="halo" id="halo"></div>
 <div class="stack" id="stack">
@@ -62,7 +62,7 @@ window.renderAt = function (t) {
   $('sheen').style.transform = `skewX(-14deg) translateX(${sh ? (-220 + 540 * gentle((t - sh.start) / sh.len)).toFixed(1) : -220}%)`;
   rise($('eyebrow'), seg(t, T.eyebrow, 0.9, soft));
   rise($('title'), seg(t, T.title, 1.2, soft));
-  $('title').style.filter = `drop-shadow(0 0 ${(6 + 30 * bloom + 22 * sw).toFixed(1)}px rgba(232,184,74,${(0.25 + 0.45 * bloom + 0.25 * sw).toFixed(3)}))`;
+  $('title').style.filter = `drop-shadow(0 0 ${(6 + 30 * bloom + 22 * sw).toFixed(1)}px rgba(207,143,36,${(0.25 + 0.45 * bloom + 0.25 * sw).toFixed(3)}))`;
   $('line').style.width = (640 * seg(t, T.line, 1.4)).toFixed(1) + 'px';
   rise($('tag'), seg(t, T.tag, 0.9, soft));
   for (const s of sparks) {

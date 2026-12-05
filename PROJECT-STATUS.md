@@ -473,7 +473,7 @@ Actions runs it instead), talk to a real Chromecast or Bluetooth device, or buil
 ## Design
 
 Both apps use the Quantari Solutions theme taken from quantari-solutions.vercel.app's CSS:
-`#050508` background with a faint gold grid, gold gradient `#f0c44c → #ffe9a8 → #d4a017`,
+`#050508` background with a faint gold grid, crimson-flame gold gradient `#c2531f → #d4961f → #f2c45c → #b8731a` (docs/BRAND-COLOURS.md, standard since 5 Dec 2026),
 Inter (bundled on Android, OFL licence in `android/third_party/`; iOS uses the system font),
 pill buttons with a gold glow, `#0d0d16` cards with `#2a2410` borders. Android screens are
 rendered to PNGs by Paparazzi and verified on every build.

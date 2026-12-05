@@ -16,7 +16,7 @@ object ListenPage {
 <meta name="theme-color" content="#0B0B0F">
 <title>TheatreSync · TapIn</title>
 <style>
-:root{--bg:#0B0B0F;--card:#14141B;--gold:#E8B84A;--gold2:#FFE7A3;--text:#F3EEE3;--muted:#A9A39A;--ok:#3CCB8C;--border:#2A2620}
+:root{--bg:#0B0B0F;--card:#14141B;--gold:#CF8F24;--gold2:#F2C45C;--text:#F3EEE3;--muted:#A9A39A;--ok:#3CCB8C;--border:#2A2620}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;padding:24px 16px env(safe-area-inset-bottom)}
 .eyebrow{color:var(--gold);letter-spacing:.18em;font-size:12px;font-weight:700;text-transform:uppercase}
 h1{font-size:34px;margin:6px 0 4px;background:linear-gradient(90deg,var(--gold),var(--gold2));-webkit-background-clip:text;background-clip:text;color:transparent}
